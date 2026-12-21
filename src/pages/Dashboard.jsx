@@ -1,80 +1,169 @@
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Wallet, GraduationCap, ClipboardCheck,
-  BedDouble, ShieldAlert, Megaphone, BarChart3, Settings, LogOut, Menu
-} from "lucide-react";
-import { useAuth } from "../auth/AuthContext";
-import Finance from "./Finance";
-import Students from "./Students";
-import Academics from "./Academics";
-import Attendance from "./Attendance";
-import SettingsPage from "./Settings";
-import Reports from "./Reports";
-import Announcements from "./Announcements";
-import Discipline from "./Discipline";
-import Boarding from "./Boarding";
+  supabase,
+  isSupabaseConfigured,
+  SCHOOL_ID
+} from "../lib/supabase";
 
-const sections = [
-  { name: "Overview", icon: LayoutDashboard, roles: ["admin", "teacher", "finance", "boarding", "student"] },
-  { name: "Students", icon: Users, roles: ["admin", "teacher", "finance", "boarding"] },
-  { name: "Finance", icon: Wallet, roles: ["admin", "finance", "boarding", "student"] },
-  { name: "Academics", icon: GraduationCap, roles: ["admin", "teacher", "student"] },
-  { name: "Attendance", icon: ClipboardCheck, roles: ["admin", "teacher", "boarding"] },
-  { name: "Boarding & Welfare", icon: BedDouble, roles: ["admin", "boarding"] },
-  { name: "Discipline", icon: ShieldAlert, roles: ["admin", "teacher"] },
-  { name: "Announcements", icon: Megaphone, roles: ["admin", "teacher", "finance", "boarding", "student"] },
-  { name: "Reports", icon: BarChart3, roles: ["admin", "finance", "teacher", "boarding"] },
-  { name: "Settings", icon: Settings, roles: ["admin"] }
-];
+const AuthContext = createContext(null);
 
-export default function Dashboard() {
-  const { profile, role, signOut } = useAuth();
-  const [active, setActive] = useState("Overview");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const visibleSections = sections.filter(item => item.roles.includes(role));
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [membership, setMembership] = useState(null);
+  const [student, setStudent] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  return <div className="app-shell">
-    <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-      <div className="sidebar-brand"><div className="small-brand"><GraduationCap size={22} /></div>
-        <div><strong>ST. PETERS NGONYI</strong><span>School Portal</span></div></div>
-      <div className="nav-caption">WORKSPACE</div>
-      <nav>{visibleSections.map(item => {
-        const Icon = item.icon;
-        return <button key={item.name} className={`nav-item ${active === item.name ? "active" : ""}`}
-          onClick={() => { setActive(item.name); setMenuOpen(false); }}>
-          <Icon size={18} /><span>{item.name}</span></button>;
-      })}</nav>
-      <button className="logout-button" onClick={signOut}><LogOut size={18} /> Sign out</button>
-    </aside>
-    <main className="main-area">
-      <header className="topbar">
-        <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu"><Menu /></button>
-        <div><span className="topbar-school">St. Peters Ngonyi Senior Hybrid School</span><span className="topbar-sub">Management workspace</span></div>
-        <div className="user-chip"><div className="avatar">{(profile?.full_name || "U").slice(0,1).toUpperCase()}</div>
-          <div><strong>{profile?.full_name || "Portal user"}</strong><span>{role}</span></div></div>
-      </header>
-      <section className="content">
-        {active === "Settings" ? <SettingsPage /> : active === "Reports" ? <Reports /> : active === "Announcements" ? <Announcements /> : active === "Discipline" ? <Discipline /> : active === "Finance" ? <Finance /> : active === "Students" ? <Students /> : active === "Academics" ? <Academics /> : active === "Attendance" ? <Attendance /> : active === "Boarding & Welfare" ? <Boarding /> : <>
-          <div className="welcome-row"><div><p className="eyebrow">SCHOOL MANAGEMENT</p><h1>{active}</h1>
-            <p className="muted">Welcome to your {active.toLowerCase()} workspace.</p></div>
-            <span className="role-pill">{(role || "user").toUpperCase()} ACCESS</span></div>
-          {active === "Overview" ? <>
-            <div className="welcome-card"><div><span className="card-kicker">INTEGRATED SCHOOL PLATFORM</span>
-              <h2>Good day, {profile?.full_name?.split(" ")[0] || "there"}.</h2>
-              <p>Your school workspace is ready. Choose a module from the navigation to get started.</p></div>
-              <div className="welcome-icon"><GraduationCap size={48} /></div></div>
-            <div className="module-grid">{visibleSections.filter(x => x.name !== "Overview").slice(0,6).map(item => {
-              const Icon = item.icon;
-              return <button className="module-card" key={item.name} onClick={() => setActive(item.name)}>
-                <div className="module-icon"><Icon size={21} /></div><strong>{item.name}</strong>
-                <span>Open module <span aria-hidden="true">→</span></span></button>;
-            })}</div>
-          </> : <div className="placeholder-card"><div className="module-icon"><GraduationCap size={25} /></div>
-            <h2>{active} module</h2><p>This module will be connected to the Supabase database in a later development stage.</p>
-            <span className="coming-soon">MODULE UNDER DEVELOPMENT</span></div>}
-        </>}
-        <footer>© {new Date().getFullYear()} St. Peters Ngonyi Senior Hybrid School · Secure school portal</footer>
-      </section>
-    </main>
-  </div>;
+  async function loadUser(user) {
+    if (!user || !supabase) {
+      setProfile(null);
+      setMembership(null);
+      setStudent(null);
+      return;
+    }
+
+    const [
+      { data: profileData, error: profileError },
+      { data: membershipData, error: membershipError },
+      { data: studentData, error: studentError }
+    ] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, phone")
+        .eq("id", user.id)
+        .maybeSingle(),
+
+      supabase
+        .from("school_memberships")
+        .select("school_id, role")
+        .eq("user_id", user.id)
+        .eq("school_id", SCHOOL_ID)
+        .maybeSingle(),
+
+      supabase
+        .from("students")
+        .select(`
+          id,
+          school_id,
+          admission_number,
+          full_name,
+          class_id,
+          status,
+          date_of_birth,
+          gender,
+          parent_guardian_name,
+          parent_guardian_phone,
+          parent_guardian_email,
+          residential_address,
+          photo_url
+        `)
+        .eq("auth_user_id", user.id)
+        .eq("school_id", SCHOOL_ID)
+        .maybeSingle()
+    ]);
+
+    if (profileError) console.error("Profile loading error:", profileError);
+    if (membershipError) console.error("Membership loading error:", membershipError);
+    if (studentError) console.error("Student loading error:", studentError);
+
+    setProfile(
+      profileData ?? {
+        id: user.id,
+        full_name: user.email || "Portal user"
+      }
+    );
+
+    setMembership(membershipData);
+    setStudent(studentData);
+  }
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
+    let mounted = true;
+
+    async function initialize() {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+
+        if (error) throw error;
+
+        if (mounted) {
+          setSession(data.session);
+          await loadUser(data.session?.user);
+        }
+      } catch (error) {
+        console.error("Authentication initialization error:", error);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    initialize();
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        if (!mounted) return;
+
+        setSession(nextSession);
+
+        setTimeout(() => {
+          if (mounted) {
+            loadUser(nextSession?.user);
+          }
+        }, 0);
+      }
+    );
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  async function signIn(email, password) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password
+    });
+
+    if (error) throw error;
+
+    await loadUser(data.user);
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) throw error;
+
+    setSession(null);
+    setProfile(null);
+    setMembership(null);
+    setStudent(null);
+  }
+
+  const role = membership?.role || (student ? "student" : null);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        profile,
+        membership,
+        student,
+        role,
+        loading,
+        signIn,
+        signOut
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
+
+export const useAuth = () => useContext(AuthContext);
