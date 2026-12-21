@@ -1,5 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { supabase, isSupabaseConfigured, SCHOOL_ID } from "../lib/supabase";
+import {
+  supabase,
+  isSupabaseConfigured,
+  SCHOOL_ID
+} from "../lib/supabase";
 
 const AuthContext = createContext(null);
 
@@ -18,15 +22,57 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    const [{ data: profileData }, { data: membershipData }, { data: studentData }] = await Promise.all([
-      supabase.from("profiles").select("id, full_name, phone").eq("id", user.id).maybeSingle(),
-      supabase.from("school_memberships").select("school_id, role")
-        .eq("user_id", user.id).eq("school_id", SCHOOL_ID).maybeSingle(),
-      supabase.from("students").select("id, school_id, admission_number, full_name")
-        .eq("auth_user_id", user.id).eq("school_id", SCHOOL_ID).maybeSingle()
+    const [
+      { data: profileData, error: profileError },
+      { data: membershipData, error: membershipError },
+      { data: studentData, error: studentError }
+    ] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, phone")
+        .eq("id", user.id)
+        .maybeSingle(),
+
+      supabase
+        .from("school_memberships")
+        .select("school_id, role")
+        .eq("user_id", user.id)
+        .eq("school_id", SCHOOL_ID)
+        .maybeSingle(),
+
+      supabase
+        .from("students")
+        .select(`
+          id,
+          school_id,
+          admission_number,
+          full_name,
+          class_id,
+          status,
+          date_of_birth,
+          gender,
+          parent_guardian_name,
+          parent_guardian_phone,
+          parent_guardian_email,
+          residential_address,
+          photo_url
+        `)
+        .eq("auth_user_id", user.id)
+        .eq("school_id", SCHOOL_ID)
+        .maybeSingle()
     ]);
 
-    setProfile(profileData ?? { id: user.id, full_name: user.email });
+    if (profileError) console.error("Profile loading error:", profileError);
+    if (membershipError) console.error("Membership loading error:", membershipError);
+    if (studentError) console.error("Student loading error:", studentError);
+
+    setProfile(
+      profileData ?? {
+        id: user.id,
+        full_name: user.email || "Portal user"
+      }
+    );
+
     setMembership(membershipData);
     setStudent(studentData);
   }
@@ -37,29 +83,63 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      setSession(data.session);
-      await loadUser(data.session?.user);
-      setLoading(false);
-    });
+    let mounted = true;
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setTimeout(() => loadUser(nextSession?.user), 0);
-    });
+    async function initialize() {
+      try {
+        const { data, error } = await supabase.auth.getSession();
 
-    return () => listener.subscription.unsubscribe();
+        if (error) throw error;
+
+        if (mounted) {
+          setSession(data.session);
+          await loadUser(data.session?.user);
+        }
+      } catch (error) {
+        console.error("Authentication initialization error:", error);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    initialize();
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        if (!mounted) return;
+
+        setSession(nextSession);
+
+        setTimeout(() => {
+          if (mounted) {
+            loadUser(nextSession?.user);
+          }
+        }, 0);
+      }
+    );
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   async function signIn(email, password) {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password
+    });
+
     if (error) throw error;
+
     await loadUser(data.user);
   }
 
   async function signOut() {
     const { error } = await supabase.auth.signOut();
+
     if (error) throw error;
+
     setSession(null);
     setProfile(null);
     setMembership(null);
@@ -69,7 +149,18 @@ export function AuthProvider({ children }) {
   const role = membership?.role || (student ? "student" : null);
 
   return (
-    <AuthContext.Provider value={{ session, profile, membership, student, role, loading, signIn, signOut }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        profile,
+        membership,
+        student,
+        role,
+        loading,
+        signIn,
+        signOut
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
