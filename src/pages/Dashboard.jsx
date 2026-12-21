@@ -8,6 +8,7 @@ import Finance from "./Finance";
 import Students from "./Students";
 import Academics from "./Academics";
 import Attendance from "./Attendance";
+import Reports from "./Reports";
 import Announcements from "./Announcements";
 import Discipline from "./Discipline";
 import Boarding from "./Boarding";
@@ -52,7 +53,7 @@ export default function Dashboard() {
           <div><strong>{profile?.full_name || "Portal user"}</strong><span>{role}</span></div></div>
       </header>
       <section className="content">
-        {active === "Announcements" ? <Announcements /> : active === "Discipline" ? <Discipline /> : active === "Finance" ? <Finance /> : active === "Students" ? <Students /> : active === "Academics" ? <Academics /> : active === "Attendance" ? <Attendance /> : active === "Boarding & Welfare" ? <Boarding /> : <>
+        {active === "Reports" ? <Reports /> : active === "Announcements" ? <Announcements /> : active === "Discipline" ? <Discipline /> : active === "Finance" ? <Finance /> : active === "Students" ? <Students /> : active === "Academics" ? <Academics /> : active === "Attendance" ? <Attendance /> : active === "Boarding & Welfare" ? <Boarding /> : <>
           <div className="welcome-row"><div><p className="eyebrow">SCHOOL MANAGEMENT</p><h1>{active}</h1>
             <p className="muted">Welcome to your {active.toLowerCase()} workspace.</p></div>
             <span className="role-pill">{(role || "user").toUpperCase()} ACCESS</span></div>
