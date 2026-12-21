@@ -96,3 +96,84 @@ table input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 @media(max-width:1000px){.att-layout{grid-template-columns:1fr}.att-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.att-pick{grid-template-columns:1fr}}
 @media(max-width:520px){.att-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* STUDENT BIODATA FORM */
+
+.biodata-heading {
+  font-size: 15px;
+  font-weight: 700;
+  color: #174f91;
+  padding: 20px 0 12px;
+  margin-top: 10px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.student-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px 0;
+}
+
+.student-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.student-form .field input,
+.student-form .field select,
+.student-form .field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.student-form .field textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.student-form .field small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.biodata-photo-preview {
+  width: 110px;
+  height: 110px;
+  border-radius: 12px;
+  background: #eef2ff;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.biodata-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.biodata-submit {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+@media (max-width: 650px) {
+  .student-form {
+    grid-template-columns: 1fr;
+  }
+
+  .biodata-submit {
+    flex-direction: column;
+  }
+
+  .biodata-submit button {
+    width: 100%;
+  }
+}
