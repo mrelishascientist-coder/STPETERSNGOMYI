@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import Finance from "./Finance";
+import Students from "./Students";
 
 const sections = [
   { name: "Overview", icon: LayoutDashboard, roles: ["admin", "teacher", "finance", "boarding", "student"] },
@@ -46,10 +47,10 @@ export default function Dashboard() {
           <div><strong>{profile?.full_name || "Portal user"}</strong><span>{role}</span></div></div>
       </header>
       <section className="content">
-        {active === "Finance" ? <Finance /> : <>
+        {active === "Finance" ? <Finance /> : active === "Students" ? <Students /> : <>
           <div className="welcome-row"><div><p className="eyebrow">SCHOOL MANAGEMENT</p><h1>{active}</h1>
             <p className="muted">Welcome to your {active.toLowerCase()} workspace.</p></div>
-            <span className="role-pill">{role.toUpperCase()} ACCESS</span></div>
+            <span className="role-pill">{(role || "user").toUpperCase()} ACCESS</span></div>
           {active === "Overview" ? <>
             <div className="welcome-card"><div><span className="card-kicker">INTEGRATED SCHOOL PLATFORM</span>
               <h2>Good day, {profile?.full_name?.split(" ")[0] || "there"}.</h2>
