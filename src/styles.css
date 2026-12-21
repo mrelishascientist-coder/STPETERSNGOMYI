@@ -62,3 +62,9 @@
 table input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 .check-line{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:#34516f;margin-top:6px}
 .check-line input{width:auto}
+
+.pick-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:14px}
+.mark-input{width:110px;border:1px solid #dce4ee;border-radius:8px;padding:8px 10px;font-size:13px;color:#233c59;outline:none}
+.mark-input:focus{border-color:#3974ba;box-shadow:0 0 0 3px #e3eefb}
+.mark-input:disabled{background:#f4f7fb}
+@media(max-width:700px){.pick-row{grid-template-columns:1fr}}
