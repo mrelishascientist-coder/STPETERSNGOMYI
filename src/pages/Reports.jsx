@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
-import { downloadCSV } from "../lib/csv";
+import { printDocument } from "../lib/document";
 import { useAuth } from "../auth/AuthContext";
 
 const studentCols = [["Admission no.", r => r.students?.admission_number], ["Student", r => r.students?.full_name]];
@@ -18,12 +18,6 @@ const reports = [
     select: "due_back, reason, returned_at, students(admission_number, full_name)",
     cols: [...studentCols, ["Reason", r => r.reason], ["Due back", r => r.due_back], ["Returned", r => r.returned_at?.slice(0, 10) || "Not yet"]] }
 ];
-
-// Quotes each value and stops spreadsheet programs from running typed text as a formula
-const cell = value => {
-  const text = String(value ?? "");
-  return `"${(/^[=+@\t\r]|^-(?!\d)/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
-};
 
 export default function Reports() {
   const { role } = useAuth();
@@ -50,22 +44,23 @@ export default function Reports() {
   }, [report]);
 
   const { rows, loading, error } = result;
-  const download = () => downloadCSV(`${report.name.toLowerCase().replace(/ /g, "-")}-${new Date().toLocaleDateString("en-CA")}.csv`,
-    [report.cols.map(c => cell(c[0])), ...rows.map(r => report.cols.map(c => cell(c[1](r))))].map(line => line.join(",")).join("\r\n"));
+  const print = () => printDocument({ title: `${report.name} report`, head: report.cols.map(c => c[0]),
+    rows: rows.map(r => report.cols.map(c => c[1](r))), note: `Total records: ${rows.length}`,
+    signers: ["Prepared by", "Principal"] });
 
   return <div className="finance-page">
-    <div className="welcome-row"><div><h1>Reports</h1><p className="muted">View a list, then download it to open in Excel.</p></div></div>
+    <div className="welcome-row"><div><h1>Reports</h1><p className="muted">View a list, then print it or save it as a PDF.</p></div></div>
     <div className="tab-row">{allowed.map(r => <button key={r.name} className={`tab-button ${r === report ? "active" : ""}`}
       onClick={() => { setResult({ rows: [], loading: true, error: "" }); setReport(r); }}>{r.name}</button>)}</div>
     {error && <div className="error-message" role="alert">{error}</div>}
     <div className="finance-panel">
       <div className="panel-heading"><div><h2>{report.name}</h2><p>{loading ? "Loading…" : `${rows.length} records`}</p></div>
-        <button className="primary-button" disabled={loading || !rows.length} onClick={download}>Download CSV</button></div>
+        <button className="primary-button" disabled={loading || !rows.length} onClick={print}>Print document</button></div>
       {rows.length > 0 ? <div className="table-wrap"><table>
         <thead><tr>{report.cols.map(c => <th key={c[0]}>{c[0]}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 100).map((r, i) => <tr key={i}>{report.cols.map(c => <td key={c[0]}>{c[1](r)}</td>)}</tr>)}</tbody>
       </table></div> : !loading && !error && <p className="table-empty">No records yet.</p>}
-      {rows.length > 100 && <p className="table-empty">Showing the first 100. The download has all of them.</p>}
+      {rows.length > 100 && <p className="table-empty">Showing the first 100. The printed document has all of them.</p>}
     </div>
   </div>;
 }

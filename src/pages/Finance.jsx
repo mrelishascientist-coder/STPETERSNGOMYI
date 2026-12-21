@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Wallet, ArrowDownToLine, ArrowUpFromLine, ReceiptText } from "lucide-react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
+import { printDocument, longDate } from "../lib/document";
 
 const money = value => new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES" }).format(Number(value || 0));
 
@@ -55,6 +56,32 @@ export default function Finance() {
   }, [canRecord, isStudent, student?.id]);
 
   useEffect(() => { load(); }, [load]);
+
+  const person = id => balances.find(b => b.student_id === id);
+  const who = id => [["Student", person(id)?.full_name], ["Admission number", person(id)?.admission_number]];
+
+  const printBalances = () => printDocument({ title: "Student account balances",
+    head: ["Admission no.", "Student", "Balance"],
+    rows: balances.map(b => [b.admission_number, b.full_name, money(b.available_balance)]),
+    signers: ["Accounts clerk", "Principal"] });
+
+  const printReceipt = tx => printDocument({ title: tx.transaction_type === "deposit" ? "Official receipt" : "Transaction voucher",
+    ref: tx.receipt_number,
+    details: [...who(tx.student_id), ["Transaction", tx.transaction_type], ["Amount", money(tx.amount)],
+      ["Method", tx.payment_method], ["Reference", tx.reference_number || ""], ["Transaction date", longDate(tx.created_at)], ["Description", tx.description || ""]],
+    signers: ["Received / issued by", "Parent / student"] });
+
+  async function printStatement(id) {
+    const { data, error: e } = await supabase.from("financial_transactions")
+      .select("created_at, receipt_number, transaction_type, payment_method, amount")
+      .eq("school_id", SCHOOL_ID).eq("student_id", id).order("created_at").limit(1000);
+    if (e) return setError(e.message);
+    printDocument({ title: "Student account statement",
+      details: [...who(id), ["Available balance", money(person(id)?.available_balance)]],
+      head: ["Date", "Receipt", "Type", "Method", "Amount"],
+      rows: data.map(t => [longDate(t.created_at), t.receipt_number, t.transaction_type, t.payment_method, money(t.amount)]),
+      signers: ["Accounts clerk", "Principal"] });
+  }
 
   const totalBalance = balances.reduce((sum, row) => sum + Number(row.available_balance || 0), 0);
 
@@ -147,14 +174,14 @@ export default function Finance() {
     </section>}
 
     <section className="finance-panel"><div className="panel-heading"><div><h2>{isStudent ? "My account" : "Student balances"}</h2><p>Balances are calculated from posted deposits minus completed withdrawals.</p></div></div>
-      {loading ? <p className="table-empty">Loading balances…</p> : balances.length ? <div className="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Available balance</th></tr></thead><tbody>
-        {balances.map(row => <tr key={row.student_id}><td>{row.admission_number}</td><td>{row.full_name}</td><td className="amount-cell">{money(row.available_balance)}</td></tr>)}
+      {loading ? <p className="table-empty">Loading balances…</p> : balances.length ? <div className="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Available balance</th><th><button className="mini-button approve" onClick={printBalances}>Print all</button></th></tr></thead><tbody>
+        {balances.map(row => <tr key={row.student_id}><td>{row.admission_number}</td><td>{row.full_name}</td><td className="amount-cell">{money(row.available_balance)}</td><td><button className="mini-button approve" onClick={() => printStatement(row.student_id)}>Statement</button></td></tr>)}
       </tbody></table></div> : <p className="table-empty">No account balances are available for this account.</p>}
     </section>
 
     <section className="finance-panel"><div className="panel-heading"><div><h2>Recent transactions</h2><p>Latest 30 ledger entries visible to your account.</p></div></div>
-      {loading ? <p className="table-empty">Loading transactions…</p> : transactions.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Receipt</th><th>Student ID</th><th>Type</th><th>Method</th><th>Amount</th></tr></thead><tbody>
-        {transactions.map(tx => <tr key={tx.id}><td>{new Date(tx.created_at).toLocaleString("en-KE")}</td><td>{tx.receipt_number}</td><td>{tx.student_id.slice(0,8)}…</td><td><span className={`type-pill ${tx.transaction_type}`}>{tx.transaction_type}</span></td><td>{tx.payment_method}</td><td className="amount-cell">{money(tx.amount)}</td></tr>)}
+      {loading ? <p className="table-empty">Loading transactions…</p> : transactions.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Receipt</th><th>Student ID</th><th>Type</th><th>Method</th><th>Amount</th><th>Receipt</th></tr></thead><tbody>
+        {transactions.map(tx => <tr key={tx.id}><td>{new Date(tx.created_at).toLocaleString("en-KE")}</td><td>{tx.receipt_number}</td><td>{tx.student_id.slice(0,8)}…</td><td><span className={`type-pill ${tx.transaction_type}`}>{tx.transaction_type}</span></td><td>{tx.payment_method}</td><td className="amount-cell">{money(tx.amount)}</td><td><button className="mini-button approve" onClick={() => printReceipt(tx)}>Print</button></td></tr>)}
       </tbody></table></div> : <p className="table-empty">No transactions found.</p>}
     </section>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
+import { printDocument, longDate } from "../lib/document";
 
 const tabs = ["Dormitories", "Leave-outs", "Welfare log"];
 const date = value => value ? new Date(value).toLocaleDateString("en-KE", { dateStyle: "medium" }) : "";
@@ -20,7 +21,7 @@ export default function Boarding() {
       q("students", "id, full_name, admission_number").eq("status", "active").order("full_name"),
       q("dormitories", "id, name, capacity").order("name"),
       q("bed_allocations", "student_id, dorm_id"),
-      q("leave_outs", "id, student_id, reason, due_back, returned_at").order("created_at", { ascending: false }).limit(100),
+      q("leave_outs", "id, student_id, reason, due_back, returned_at, created_at").order("created_at", { ascending: false }).limit(100),
       q("welfare_notes", "id, student_id, category, note, created_at").order("created_at", { ascending: false }).limit(50)
     ]);
     const failed = results.find(r => r.error);
@@ -41,6 +42,22 @@ export default function Boarding() {
   const insert = (table, row) => run(supabase.from(table).insert({ school_id: SCHOOL_ID, ...row }));
   const submit = action => event => { event.preventDefault(); action(); };
 
+  const printPass = l => {
+    const s = data.students.find(x => x.id === l.student_id);
+    printDocument({ title: "Student leave-out pass", ref: `LO-${l.id.slice(0, 8).toUpperCase()}`,
+      details: [["Student", s?.full_name], ["Admission number", s?.admission_number], ["Reason", l.reason],
+        ["Date issued", longDate(l.created_at)], ["Expected back", longDate(l.due_back)], ["Time left school", ""], ["Time returned", ""]],
+      note: "The above student has permission to be away from school and must report back by the date shown, presenting this pass.",
+      signers: ["Boarding master", "Principal", "Parent / guardian"] });
+  };
+  async function issue() {
+    setBusy(true); setError("");
+    const { data: made, error: e } = await supabase.from("leave_outs").insert({ school_id: SCHOOL_ID,
+      student_id: form.student_id, reason: form.reason.trim(), due_back: form.due_back }).select().single();
+    if (e) setError(e.message);
+    else { printPass(made); setForm(blank); await load(); }
+    setBusy(false);
+  }
   const nameOf = id => data.students.find(s => s.id === id)?.full_name || "Inactive student";
   const occupants = id => data.beds.filter(b => b.dorm_id === id);
   const out = data.leaves.filter(l => !l.returned_at);
@@ -85,12 +102,12 @@ export default function Boarding() {
     </>}
 
     {tab === "Leave-outs" && <div className="finance-panel">
-      <form className="deposit-form" onSubmit={submit(() => insert("leave_outs", { student_id: form.student_id, reason: form.reason.trim(), due_back: form.due_back }))}>
+      <form className="deposit-form" onSubmit={submit(issue)}>
         {studentSelect(data.students.filter(s => !out.some(l => l.student_id === s.id)))}
-        {input("reason", "Reason")}{input("due_back", "Due back", { type: "date", min: today() })}{save("Record leave-out")}</form>
-      {table(["Student", "Reason", "Due back", "Status"], data.leaves.map(l => <tr key={l.id}><td>{nameOf(l.student_id)}</td><td>{l.reason}</td><td>{date(l.due_back)}</td>
+        {input("reason", "Reason")}{input("due_back", "Due back", { type: "date", min: today() })}{save("Issue leave-out")}</form>
+      {table(["Student", "Reason", "Due back", "Status", "Pass"], data.leaves.map(l => <tr key={l.id}><td>{nameOf(l.student_id)}</td><td>{l.reason}</td><td>{date(l.due_back)}</td>
         <td>{l.returned_at ? `Returned ${date(l.returned_at)}` : <>{l.due_back < today() && <strong style={{ color: "#b42318" }}>Overdue </strong>}
-          <button className="mini-button approve" disabled={busy} onClick={() => run(supabase.from("leave_outs").update({ returned_at: new Date().toISOString() }).eq("id", l.id))}>Mark returned</button></>}</td></tr>),
+          <button className="mini-button approve" disabled={busy} onClick={() => run(supabase.from("leave_outs").update({ returned_at: new Date().toISOString() }).eq("id", l.id))}>Mark returned</button></>}</td><td><button className="mini-button approve" onClick={() => printPass(l)}>Print</button></td></tr>),
         "No leave-outs recorded.")}</div>}
 
     {tab === "Welfare log" && <div className="finance-panel">
