@@ -62,9 +62,17 @@ export function AuthProvider({ children }) {
         .maybeSingle()
     ]);
 
-    if (profileError) console.error("Profile loading error:", profileError);
-    if (membershipError) console.error("Membership loading error:", membershipError);
-    if (studentError) console.error("Student loading error:", studentError);
+    if (profileError) {
+      console.error("Profile loading error:", profileError);
+    }
+
+    if (membershipError) {
+      console.error("Membership loading error:", membershipError);
+    }
+
+    if (studentError) {
+      console.error("Student loading error:", studentError);
+    }
 
     setProfile(
       profileData ?? {
@@ -98,7 +106,9 @@ export function AuthProvider({ children }) {
       } catch (error) {
         console.error("Authentication initialization error:", error);
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       }
     }
 
@@ -146,7 +156,11 @@ export function AuthProvider({ children }) {
     setStudent(null);
   }
 
-  const role = membership?.role || (student ? "student" : null);
+  // IMPORTANT:
+  // A linked student account must always receive student access.
+  const role = student
+    ? "student"
+    : membership?.role || null;
 
   return (
     <AuthContext.Provider
