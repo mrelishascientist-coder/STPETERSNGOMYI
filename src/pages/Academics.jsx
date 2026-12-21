@@ -11,7 +11,6 @@ import {
   Save,
   Search,
   Printer,
-  UserCircle,
   Award
 } from "lucide-react";
 
@@ -27,8 +26,11 @@ const norm = value =>
 export default function Academics() {
   const { role, student } = useAuth();
 
-  const canEdit = ["admin", "teacher"].includes(role);
-  const isStudent = role === "student";
+  // A linked student record always takes priority over a staff membership.
+  const isStudent = Boolean(student) || role === "student";
+
+  const canEdit =
+    !isStudent && ["admin", "teacher"].includes(role);
 
   const [tab, setTab] = useState("marks");
 
@@ -81,17 +83,25 @@ export default function Academics() {
     setError("");
 
     try {
+      // STUDENT: retrieve only their own marks.
       if (isStudent) {
         if (!student?.id) {
-          setError("Your student account is not linked to a student record.");
-          setLoading(false);
+          setMarks([]);
+          setExams([]);
+          setSubjects([]);
+          setClasses([]);
+          setStudents([]);
+
+          setError(
+            "Your student account is not linked to a student record. Contact the school administrator."
+          );
+
           return;
         }
 
-        // Students only retrieve their own academic records.
         const { data: ownMarks, error: marksError } = await supabase
           .from("marks")
-          .select("*")
+          .select("id, school_id, exam_id, subject_id, student_id, score")
           .eq("school_id", SCHOOL_ID)
           .eq("student_id", student.id);
 
@@ -100,21 +110,27 @@ export default function Academics() {
         const studentMarks = ownMarks || [];
 
         setMarks(studentMarks);
+
+        // Never load the school's student list or class list for students.
         setClasses([]);
         setStudents([]);
 
         const examIds = [
-          ...new Set(studentMarks.map(m => m.exam_id).filter(Boolean))
+          ...new Set(
+            studentMarks.map(m => m.exam_id).filter(Boolean)
+          )
         ];
 
         const subjectIds = [
-          ...new Set(studentMarks.map(m => m.subject_id).filter(Boolean))
+          ...new Set(
+            studentMarks.map(m => m.subject_id).filter(Boolean)
+          )
         ];
 
-        if (examIds.length) {
+        if (examIds.length > 0) {
           const { data, error } = await supabase
             .from("exams")
-            .select("*")
+            .select("id, name, term, year, max_marks")
             .eq("school_id", SCHOOL_ID)
             .in("id", examIds);
 
@@ -125,10 +141,10 @@ export default function Academics() {
           setExams([]);
         }
 
-        if (subjectIds.length) {
+        if (subjectIds.length > 0) {
           const { data, error } = await supabase
             .from("subjects")
-            .select("*")
+            .select("id, name, code")
             .eq("school_id", SCHOOL_ID)
             .in("id", subjectIds);
 
@@ -139,28 +155,31 @@ export default function Academics() {
           setSubjects([]);
         }
 
-        setLoading(false);
         return;
       }
 
-      // Staff academic data.
+      // STAFF: load school academic data.
       const results = await Promise.all([
-        supabase.from("classes")
+        supabase
+          .from("classes")
           .select("*")
           .eq("school_id", SCHOOL_ID)
           .order("class_name"),
 
-        supabase.from("students")
+        supabase
+          .from("students")
           .select("id, admission_number, full_name, class_id, status")
           .eq("school_id", SCHOOL_ID)
           .order("full_name"),
 
-        supabase.from("subjects")
+        supabase
+          .from("subjects")
           .select("*")
           .eq("school_id", SCHOOL_ID)
           .order("name"),
 
-        supabase.from("exams")
+        supabase
+          .from("exams")
           .select("*")
           .eq("school_id", SCHOOL_ID)
           .order("created_at", { ascending: false })
@@ -169,7 +188,9 @@ export default function Academics() {
       const errors = results.filter(r => r.error);
 
       if (errors.length) {
-        throw new Error(errors.map(r => r.error.message).join(" | "));
+        throw new Error(
+          errors.map(r => r.error.message).join(" | ")
+        );
       }
 
       setClasses(results[0].data || []);
@@ -179,9 +200,9 @@ export default function Academics() {
 
     } catch (err) {
       setError(err.message || "Unable to load academic records.");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }, [isStudent, student?.id]);
 
   useEffect(() => {
@@ -195,29 +216,35 @@ export default function Academics() {
   const studentResults = useMemo(() => {
     if (!isStudent) return [];
 
-    return marks.map(mark => {
-      const exam = exams.find(e => e.id === mark.exam_id);
-      const subject = subjects.find(s => s.id === mark.subject_id);
+    return marks
+      .filter(mark => mark.student_id === student?.id)
+      .map(mark => {
+        const exam = exams.find(e => e.id === mark.exam_id);
+        const subject = subjects.find(s => s.id === mark.subject_id);
 
-      const maximum = Number(exam?.max_marks || 100);
-      const score = Number(mark.score);
+        const maximum = Number(exam?.max_marks || 100);
+        const score = Number(mark.score);
 
-      return {
-        ...mark,
-        examName: exam?.name || "Examination",
-        term: exam?.term || "",
-        year: exam?.year || "",
-        subjectName: subject?.name || "Subject",
-        maximum,
-        percentage: maximum > 0
-          ? (score / maximum) * 100
-          : 0
-      };
-    }).sort((a, b) => {
-      if (b.year !== a.year) return Number(b.year) - Number(a.year);
-      return String(a.term).localeCompare(String(b.term));
-    });
-  }, [isStudent, marks, exams, subjects]);
+        return {
+          ...mark,
+          examName: exam?.name || "Examination",
+          term: exam?.term || "",
+          year: exam?.year || "",
+          subjectName: subject?.name || "Subject",
+          maximum,
+          percentage: maximum > 0
+            ? (score / maximum) * 100
+            : 0
+        };
+      })
+      .sort((a, b) => {
+        if (Number(b.year) !== Number(a.year)) {
+          return Number(b.year) - Number(a.year);
+        }
+
+        return String(a.term).localeCompare(String(b.term));
+      });
+  }, [isStudent, marks, exams, subjects, student?.id]);
 
   const averagePercentage = useMemo(() => {
     if (!studentResults.length) return 0;
@@ -230,15 +257,29 @@ export default function Academics() {
     return total / studentResults.length;
   }, [studentResults]);
 
+  const studentExamCount = useMemo(() => {
+    return new Set(
+      studentResults.map(result => result.exam_id)
+    ).size;
+  }, [studentResults]);
+
+  const studentSubjectCount = useMemo(() => {
+    return new Set(
+      studentResults.map(result => result.subject_id)
+    ).size;
+  }, [studentResults]);
+
   // ------------------------------------------------
   // STAFF MARKS MANAGEMENT
   // ------------------------------------------------
 
   const classStudents = useMemo(() => {
+    if (!canEdit) return [];
+
     return students.filter(s =>
       s.class_id === classId && s.status !== "inactive"
     );
-  }, [students, classId]);
+  }, [students, classId, canEdit]);
 
   const filteredStudents = useMemo(() => {
     return classStudents.filter(s =>
@@ -252,11 +293,11 @@ export default function Academics() {
     `${c.class_name}${c.stream ? " - " + c.stream : ""}`;
 
   async function loadMarks(exam, subject) {
-    if (!canEdit || !exam || !subject) {
-      if (canEdit) {
-        setMarks([]);
-        setScores({});
-      }
+    if (!canEdit) return;
+
+    if (!exam || !subject) {
+      setMarks([]);
+      setScores({});
       return;
     }
 
@@ -296,7 +337,15 @@ export default function Academics() {
   async function addSubject(e) {
     e.preventDefault();
 
-    if (!canEdit) return;
+    if (!canEdit) {
+      setError("You are not authorised to register subjects.");
+      return;
+    }
+
+    if (!subjectName.trim()) {
+      setError("Enter a subject name.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -333,7 +382,15 @@ export default function Academics() {
   async function addExam(e) {
     e.preventDefault();
 
-    if (!canEdit) return;
+    if (!canEdit) {
+      setError("You are not authorised to create examinations.");
+      return;
+    }
+
+    if (!examForm.name.trim()) {
+      setError("Enter an examination name.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -374,7 +431,10 @@ export default function Academics() {
   // ------------------------------------------------
 
   async function saveMarks() {
-    if (!canEdit) return;
+    if (!canEdit) {
+      setError("You are not authorised to edit marks.");
+      return;
+    }
 
     if (!examId || !subjectId || !classId) {
       setError("Select a class, examination and subject first.");
@@ -410,7 +470,9 @@ export default function Academics() {
 
     if (invalid) {
       setSaving(false);
-      setError(`Marks must be between 0 and ${selectedExam.max_marks}.`);
+      setError(
+        `Marks must be between 0 and ${selectedExam.max_marks}.`
+      );
       return;
     }
 
@@ -433,7 +495,9 @@ export default function Academics() {
       return;
     }
 
-    setSuccess(`${payload.length} student mark(s) saved successfully.`);
+    setSuccess(
+      `${payload.length} student mark(s) saved successfully.`
+    );
 
     await loadMarks(examId, subjectId);
   }
@@ -463,6 +527,8 @@ export default function Academics() {
     const reader = new FileReader();
 
     reader.onload = () => {
+      if (!canEdit) return;
+
       const parsed = readTable(String(reader.result), {
         admission_number: [
           "admission",
@@ -483,7 +549,9 @@ export default function Academics() {
         .filter(f => parsed.index[f] === undefined);
 
       if (missing.length) {
-        setCsvProblem(`Missing columns: ${missing.join(", ")}`);
+        setCsvProblem(
+          `Missing columns: ${missing.join(", ")}`
+        );
         return;
       }
 
@@ -494,7 +562,10 @@ export default function Academics() {
   }
 
   async function importMarks() {
-    if (!canEdit) return;
+    if (!canEdit) {
+      setError("You are not authorised to import marks.");
+      return;
+    }
 
     if (!classId || !examId || !subjectId) {
       setError("Select the class, examination and subject first.");
@@ -523,12 +594,16 @@ export default function Academics() {
       const score = Number(r.score);
 
       if (!student) {
-        problems.push(`Row ${index + 2}: Student not found in selected class.`);
+        problems.push(
+          `Row ${index + 2}: Student not found in selected class.`
+        );
         return;
       }
 
       if (seen.has(student.id)) {
-        problems.push(`Row ${index + 2}: Duplicate admission number.`);
+        problems.push(
+          `Row ${index + 2}: Duplicate admission number.`
+        );
         return;
       }
 
@@ -555,7 +630,9 @@ export default function Academics() {
 
     if (!payload.length) {
       setSaving(false);
-      setError(problems.join(" ") || "No valid marks found.");
+      setError(
+        problems.join(" ") || "No valid marks found."
+      );
       return;
     }
 
@@ -724,7 +801,7 @@ export default function Academics() {
             <div className="module-icon">
               <ClipboardList />
             </div>
-            <strong>{exams.length}</strong>
+            <strong>{studentExamCount}</strong>
             <span>Examinations with results</span>
           </div>
 
@@ -732,7 +809,7 @@ export default function Academics() {
             <div className="module-icon">
               <BookOpen />
             </div>
-            <strong>{subjects.length}</strong>
+            <strong>{studentSubjectCount}</strong>
             <span>Subjects with results</span>
           </div>
 
@@ -780,7 +857,7 @@ export default function Academics() {
               <h2>No results available yet</h2>
               <p>
                 Your examination results will appear here once your teachers
-                have entered and published your marks.
+                have entered your marks.
               </p>
             </div>
           ) : (
@@ -893,521 +970,536 @@ export default function Academics() {
 
       </div>
 
-      <div className="tab-row">
-
-        <button
-          className={`tab-button ${tab === "marks" ? "active" : ""}`}
-          onClick={() => setTab("marks")}
-        >
-          Marks entry
-        </button>
-
-        <button
-          className={`tab-button ${tab === "subjects" ? "active" : ""}`}
-          onClick={() => setTab("subjects")}
-        >
-          Subjects
-        </button>
-
-        <button
-          className={`tab-button ${tab === "exams" ? "active" : ""}`}
-          onClick={() => setTab("exams")}
-        >
-          Examinations
-        </button>
-
-      </div>
-
-      {error && (
-        <div className="error-message finance-alert">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="success-message">
-          {success}
-        </div>
-      )}
-
-      {tab === "marks" && (
+      {canEdit ? (
         <>
-          <section className="finance-panel">
+          <div className="tab-row">
 
-            <div className="panel-heading">
-              <div>
-                <h2>Marks management</h2>
-                <p>Select a class, examination and subject.</p>
-              </div>
+            <button
+              className={`tab-button ${tab === "marks" ? "active" : ""}`}
+              onClick={() => setTab("marks")}
+            >
+              Marks entry
+            </button>
 
-              <button className="refresh-button" onClick={loadData}>
-                <RefreshCw size={15} /> Refresh
-              </button>
+            <button
+              className={`tab-button ${tab === "subjects" ? "active" : ""}`}
+              onClick={() => setTab("subjects")}
+            >
+              Subjects
+            </button>
+
+            <button
+              className={`tab-button ${tab === "exams" ? "active" : ""}`}
+              onClick={() => setTab("exams")}
+            >
+              Examinations
+            </button>
+
+          </div>
+
+          {error && (
+            <div className="error-message finance-alert">
+              {error}
             </div>
+          )}
 
-            <div className="student-form">
-
-              <div className="field">
-                <label>Class *</label>
-
-                <select
-                  value={classId}
-                  onChange={e => setClassId(e.target.value)}
-                >
-                  <option value="">Select class</option>
-
-                  {classes.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {classLabel(c)} ({c.curriculum})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label>Examination *</label>
-
-                <select
-                  value={examId}
-                  onChange={e => setExamId(e.target.value)}
-                >
-                  <option value="">Select examination</option>
-
-                  {exams.map(e => (
-                    <option key={e.id} value={e.id}>
-                      {e.name} - {e.term} {e.year}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label>Subject *</label>
-
-                <select
-                  value={subjectId}
-                  onChange={e => setSubjectId(e.target.value)}
-                >
-                  <option value="">Select subject</option>
-
-                  {subjects.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+          {success && (
+            <div className="success-message">
+              {success}
             </div>
+          )}
 
-            {selectedExam && (
-              <p className="muted">
-                Maximum marks: {selectedExam.max_marks}
-              </p>
-            )}
+          {tab === "marks" && (
+            <>
+              <section className="finance-panel">
 
-          </section>
+                <div className="panel-heading">
+                  <div>
+                    <h2>Marks management</h2>
+                    <p>Select a class, examination and subject.</p>
+                  </div>
 
-          {classId && examId && subjectId && (
+                  <button
+                    className="refresh-button"
+                    onClick={loadData}
+                    disabled={loading}
+                  >
+                    <RefreshCw size={15} /> Refresh
+                  </button>
+                </div>
+
+                <div className="student-form">
+
+                  <div className="field">
+                    <label>Class *</label>
+
+                    <select
+                      value={classId}
+                      onChange={e => setClassId(e.target.value)}
+                    >
+                      <option value="">Select class</option>
+
+                      {classes.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {classLabel(c)} ({c.curriculum})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Examination *</label>
+
+                    <select
+                      value={examId}
+                      onChange={e => setExamId(e.target.value)}
+                    >
+                      <option value="">Select examination</option>
+
+                      {exams.map(e => (
+                        <option key={e.id} value={e.id}>
+                          {e.name} - {e.term} {e.year}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Subject *</label>
+
+                    <select
+                      value={subjectId}
+                      onChange={e => setSubjectId(e.target.value)}
+                    >
+                      <option value="">Select subject</option>
+
+                      {subjects.map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                </div>
+
+                {selectedExam && (
+                  <p className="muted">
+                    Maximum marks: {selectedExam.max_marks}
+                  </p>
+                )}
+
+              </section>
+
+              {classId && examId && subjectId && (
+                <section className="finance-panel">
+
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Enter student marks</h2>
+                      <p>
+                        {classStudents.length} students in{" "}
+                        {selectedClass ? classLabel(selectedClass) : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="student-toolbar">
+
+                    <label className="student-search">
+                      <Search size={16} />
+
+                      <input
+                        placeholder="Search student..."
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                      />
+                    </label>
+
+                    <button
+                      className="refresh-button"
+                      onClick={() =>
+                        downloadCSV(
+                          "marks-template.csv",
+                          "admission_number,score\nSPN/001/2027,75\nSPN/002/2027,82\n"
+                        )
+                      }
+                    >
+                      <Download size={15} /> CSV template
+                    </button>
+
+                    <button
+                      className="refresh-button"
+                      onClick={exportMarks}
+                    >
+                      <Download size={15} /> Export results
+                    </button>
+
+                    <button
+                      className="refresh-button"
+                      onClick={printResults}
+                    >
+                      <Printer size={15} /> Print
+                    </button>
+
+                  </div>
+
+                  {loading ? (
+                    <div className="table-empty">Loading...</div>
+                  ) : filteredStudents.length === 0 ? (
+                    <div className="table-empty">
+                      No students found.
+                    </div>
+                  ) : (
+                    <div className="table-wrap">
+
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>No.</th>
+                            <th>Admission number</th>
+                            <th>Student name</th>
+                            <th>Marks</th>
+                            <th>Percentage</th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {filteredStudents.map((s, i) => {
+                            const value = scores[s.id] ?? "";
+
+                            const percentage = value === ""
+                              ? "—"
+                              : `${(
+                                  Number(value) /
+                                  Number(selectedExam.max_marks) *
+                                  100
+                                ).toFixed(1)}%`;
+
+                            return (
+                              <tr key={s.id}>
+                                <td>{i + 1}</td>
+                                <td>{s.admission_number}</td>
+                                <td>{s.full_name}</td>
+
+                                <td>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={selectedExam.max_marks}
+                                    step="0.01"
+                                    value={value}
+                                    onChange={e =>
+                                      setScores(prev => ({
+                                        ...prev,
+                                        [s.id]: e.target.value
+                                      }))
+                                    }
+                                    style={{ width: 90 }}
+                                  />
+                                </td>
+
+                                <td>{percentage}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+
+                    </div>
+                  )}
+
+                  <button
+                    className="primary-button import-go"
+                    disabled={saving || !classStudents.length}
+                    onClick={saveMarks}
+                  >
+                    <Save size={16} />
+                    {saving ? "Saving marks..." : "Save marks"}
+                  </button>
+
+                </section>
+              )}
+
+              <section className="finance-panel">
+
+                <div className="panel-heading">
+                  <div>
+                    <h2>Import marks from Excel / CSV</h2>
+                    <p>
+                      Match students using their admission numbers.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="import-bar">
+                  <label className="file-drop">
+                    <Upload size={18} />
+
+                    <span>
+                      {csvFile?.name || "Choose CSV file..."}
+                    </span>
+
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={handleCSV}
+                    />
+                  </label>
+                </div>
+
+                {csvProblem && (
+                  <div className="error-message">
+                    {csvProblem}
+                  </div>
+                )}
+
+                {csvRecords.length > 0 && (
+                  <>
+                    <p className="muted">
+                      {csvRecords.length} rows loaded.
+                    </p>
+
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Admission number</th>
+                            <th>Marks</th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {csvRecords.slice(0, 10).map((r, i) => (
+                            <tr key={i}>
+                              <td>{r.admission_number}</td>
+                              <td>{r.score}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <button
+                      className="primary-button import-go"
+                      disabled={saving}
+                      onClick={importMarks}
+                    >
+                      <Upload size={16} />
+                      {saving ? "Importing..." : "Import marks"}
+                    </button>
+                  </>
+                )}
+
+              </section>
+            </>
+          )}
+
+          {tab === "subjects" && (
             <section className="finance-panel">
 
               <div className="panel-heading">
                 <div>
-                  <h2>Enter student marks</h2>
-                  <p>
-                    {classStudents.length} students in{" "}
-                    {selectedClass ? classLabel(selectedClass) : ""}
-                  </p>
+                  <h2>Subject management</h2>
+                  <p>Manage the school's academic subjects.</p>
                 </div>
+
+                <button
+                  className="primary-button"
+                  onClick={() => setShowSubjectForm(!showSubjectForm)}
+                >
+                  <Plus size={16} /> Add subject
+                </button>
               </div>
 
-              <div className="student-toolbar">
+              {showSubjectForm && (
+                <form className="student-form" onSubmit={addSubject}>
 
-                <label className="student-search">
-                  <Search size={16} />
+                  <div className="field">
+                    <label>Subject name *</label>
 
-                  <input
-                    placeholder="Search student..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                  />
-                </label>
+                    <input
+                      required
+                      value={subjectName}
+                      onChange={e => setSubjectName(e.target.value)}
+                      placeholder="e.g. Biology"
+                    />
+                  </div>
 
-                <button
-                  className="refresh-button"
-                  onClick={() =>
-                    downloadCSV(
-                      "marks-template.csv",
-                      "admission_number,score\nSPN/001/2027,75\nSPN/002/2027,82\n"
-                    )
-                  }
-                >
-                  <Download size={15} /> CSV template
-                </button>
+                  <div className="field">
+                    <label>Subject code</label>
 
-                <button
-                  className="refresh-button"
-                  onClick={exportMarks}
-                >
-                  <Download size={15} /> Export results
-                </button>
+                    <input
+                      value={subjectCode}
+                      onChange={e => setSubjectCode(e.target.value)}
+                      placeholder="e.g. BIO"
+                    />
+                  </div>
 
-                <button
-                  className="refresh-button"
-                  onClick={printResults}
-                >
-                  <Printer size={15} /> Print
-                </button>
+                  <button
+                    className="primary-button"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving..." : "Save subject"}
+                  </button>
 
-              </div>
+                </form>
+              )}
 
-              {loading ? (
-                <div className="table-empty">Loading...</div>
-              ) : filteredStudents.length === 0 ? (
-                <div className="table-empty">No students found.</div>
-              ) : (
-                <div className="table-wrap">
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>Code</th>
+                    </tr>
+                  </thead>
 
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>No.</th>
-                        <th>Admission number</th>
-                        <th>Student name</th>
-                        <th>Marks</th>
-                        <th>Percentage</th>
+                  <tbody>
+                    {subjects.map(s => (
+                      <tr key={s.id}>
+                        <td>{s.name}</td>
+                        <td>{s.code || "—"}</td>
                       </tr>
-                    </thead>
-
-                    <tbody>
-                      {filteredStudents.map((s, i) => {
-                        const value = scores[s.id] ?? "";
-
-                        const percentage = value === ""
-                          ? "—"
-                          : `${(
-                              Number(value) /
-                              Number(selectedExam.max_marks) *
-                              100
-                            ).toFixed(1)}%`;
-
-                        return (
-                          <tr key={s.id}>
-                            <td>{i + 1}</td>
-                            <td>{s.admission_number}</td>
-                            <td>{s.full_name}</td>
-
-                            <td>
-                              <input
-                                type="number"
-                                min="0"
-                                max={selectedExam.max_marks}
-                                step="0.01"
-                                value={value}
-                                disabled={!canEdit}
-                                onChange={e =>
-                                  setScores(prev => ({
-                                    ...prev,
-                                    [s.id]: e.target.value
-                                  }))
-                                }
-                                style={{ width: 90 }}
-                              />
-                            </td>
-
-                            <td>{percentage}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-
-                </div>
-              )}
-
-              {canEdit && (
-                <button
-                  className="primary-button import-go"
-                  disabled={saving || !classStudents.length}
-                  onClick={saveMarks}
-                >
-                  <Save size={16} />
-                  {saving ? "Saving marks..." : "Save marks"}
-                </button>
-              )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
             </section>
           )}
 
-          {canEdit && (
+          {tab === "exams" && (
             <section className="finance-panel">
 
               <div className="panel-heading">
                 <div>
-                  <h2>Import marks from Excel / CSV</h2>
-                  <p>
-                    Match students using their admission numbers.
-                  </p>
+                  <h2>Examination management</h2>
+                  <p>Create examinations and assessment periods.</p>
                 </div>
+
+                <button
+                  className="primary-button"
+                  onClick={() => setShowExamForm(!showExamForm)}
+                >
+                  <Plus size={16} /> Create examination
+                </button>
               </div>
 
-              <div className="import-bar">
-                <label className="file-drop">
-                  <Upload size={18} />
+              {showExamForm && (
+                <form className="student-form" onSubmit={addExam}>
 
-                  <span>
-                    {csvFile?.name || "Choose CSV file..."}
-                  </span>
+                  <div className="field">
+                    <label>Examination name *</label>
 
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={handleCSV}
-                  />
-                </label>
-              </div>
+                    <input
+                      required
+                      value={examForm.name}
+                      onChange={e =>
+                        setExamForm({
+                          ...examForm,
+                          name: e.target.value
+                        })
+                      }
+                      placeholder="e.g. End Term Examination"
+                    />
+                  </div>
 
-              {csvProblem && (
-                <div className="error-message">
-                  {csvProblem}
-                </div>
-              )}
+                  <div className="field">
+                    <label>Term</label>
 
-              {csvRecords.length > 0 && (
-                <>
-                  <p className="muted">
-                    {csvRecords.length} rows loaded.
-                  </p>
+                    <select
+                      value={examForm.term}
+                      onChange={e =>
+                        setExamForm({
+                          ...examForm,
+                          term: e.target.value
+                        })
+                      }
+                    >
+                      <option>Term 1</option>
+                      <option>Term 2</option>
+                      <option>Term 3</option>
+                    </select>
+                  </div>
 
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Admission number</th>
-                          <th>Marks</th>
-                        </tr>
-                      </thead>
+                  <div className="field">
+                    <label>Year</label>
 
-                      <tbody>
-                        {csvRecords.slice(0, 10).map((r, i) => (
-                          <tr key={i}>
-                            <td>{r.admission_number}</td>
-                            <td>{r.score}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <input
+                      type="number"
+                      required
+                      value={examForm.year}
+                      onChange={e =>
+                        setExamForm({
+                          ...examForm,
+                          year: e.target.value
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Maximum marks</label>
+
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={examForm.max_marks}
+                      onChange={e =>
+                        setExamForm({
+                          ...examForm,
+                          max_marks: e.target.value
+                        })
+                      }
+                    />
                   </div>
 
                   <button
-                    className="primary-button import-go"
+                    className="primary-button"
                     disabled={saving}
-                    onClick={importMarks}
                   >
-                    <Upload size={16} />
-                    {saving ? "Importing..." : "Import marks"}
+                    {saving ? "Creating..." : "Create examination"}
                   </button>
-                </>
+
+                </form>
               )}
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Examination</th>
+                      <th>Term</th>
+                      <th>Year</th>
+                      <th>Maximum marks</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {exams.map(e => (
+                      <tr key={e.id}>
+                        <td>{e.name}</td>
+                        <td>{e.term}</td>
+                        <td>{e.year}</td>
+                        <td>{e.max_marks}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
             </section>
           )}
         </>
-      )}
-
-      {tab === "subjects" && (
+      ) : (
         <section className="finance-panel">
-
-          <div className="panel-heading">
-            <div>
-              <h2>Subject management</h2>
-              <p>Manage the school's academic subjects.</p>
-            </div>
-
-            {canEdit && (
-              <button
-                className="primary-button"
-                onClick={() => setShowSubjectForm(!showSubjectForm)}
-              >
-                <Plus size={16} /> Add subject
-              </button>
-            )}
-          </div>
-
-          {showSubjectForm && canEdit && (
-            <form className="student-form" onSubmit={addSubject}>
-
-              <div className="field">
-                <label>Subject name *</label>
-
-                <input
-                  required
-                  value={subjectName}
-                  onChange={e => setSubjectName(e.target.value)}
-                  placeholder="e.g. Biology"
-                />
-              </div>
-
-              <div className="field">
-                <label>Subject code</label>
-
-                <input
-                  value={subjectCode}
-                  onChange={e => setSubjectCode(e.target.value)}
-                  placeholder="e.g. BIO"
-                />
-              </div>
-
-              <button className="primary-button" disabled={saving}>
-                {saving ? "Saving..." : "Save subject"}
-              </button>
-
-            </form>
-          )}
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Subject</th>
-                  <th>Code</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {subjects.map(s => (
-                  <tr key={s.id}>
-                    <td>{s.name}</td>
-                    <td>{s.code || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-        </section>
-      )}
-
-      {tab === "exams" && (
-        <section className="finance-panel">
-
-          <div className="panel-heading">
-            <div>
-              <h2>Examination management</h2>
-              <p>Create examinations and assessment periods.</p>
-            </div>
-
-            {canEdit && (
-              <button
-                className="primary-button"
-                onClick={() => setShowExamForm(!showExamForm)}
-              >
-                <Plus size={16} /> Create examination
-              </button>
-            )}
-          </div>
-
-          {showExamForm && canEdit && (
-            <form className="student-form" onSubmit={addExam}>
-
-              <div className="field">
-                <label>Examination name *</label>
-
-                <input
-                  required
-                  value={examForm.name}
-                  onChange={e =>
-                    setExamForm({
-                      ...examForm,
-                      name: e.target.value
-                    })
-                  }
-                  placeholder="e.g. End Term Examination"
-                />
-              </div>
-
-              <div className="field">
-                <label>Term</label>
-
-                <select
-                  value={examForm.term}
-                  onChange={e =>
-                    setExamForm({
-                      ...examForm,
-                      term: e.target.value
-                    })
-                  }
-                >
-                  <option>Term 1</option>
-                  <option>Term 2</option>
-                  <option>Term 3</option>
-                </select>
-              </div>
-
-              <div className="field">
-                <label>Year</label>
-
-                <input
-                  type="number"
-                  required
-                  value={examForm.year}
-                  onChange={e =>
-                    setExamForm({
-                      ...examForm,
-                      year: e.target.value
-                    })
-                  }
-                />
-              </div>
-
-              <div className="field">
-                <label>Maximum marks</label>
-
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={examForm.max_marks}
-                  onChange={e =>
-                    setExamForm({
-                      ...examForm,
-                      max_marks: e.target.value
-                    })
-                  }
-                />
-              </div>
-
-              <button className="primary-button" disabled={saving}>
-                {saving ? "Creating..." : "Create examination"}
-              </button>
-
-            </form>
-          )}
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Examination</th>
-                  <th>Term</th>
-                  <th>Year</th>
-                  <th>Maximum marks</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {exams.map(e => (
-                  <tr key={e.id}>
-                    <td>{e.name}</td>
-                    <td>{e.term}</td>
-                    <td>{e.year}</td>
-                    <td>{e.max_marks}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
+          <h2>Access restricted</h2>
+          <p>
+            Your account does not have permission to manage academic records.
+            Contact the school administrator if you believe this is an error.
+          </p>
         </section>
       )}
 
