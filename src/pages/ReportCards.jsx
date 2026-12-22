@@ -1,3 +1,4 @@
+import { fetchAll } from "../lib/fetchAll";
 import { useEffect, useMemo, useState } from "react";
 import {
   FileText,
@@ -148,11 +149,11 @@ export default function ReportCards() {
         return;
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await fetchAll(() => supabase
         .from("marks")
         .select("*")
         .eq("school_id", SCHOOL_ID)
-        .eq("exam_id", examId);
+        .eq("exam_id", examId));
 
       if (error) {
         notify(error.message);
