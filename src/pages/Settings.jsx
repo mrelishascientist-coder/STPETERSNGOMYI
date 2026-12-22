@@ -1,14 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  ShieldCheck,
-  Users,
-  Settings as SettingsIcon,
-  Save,
-  RefreshCw,
-  Lock,
-  UserCog,
-  Check,
-  X
+  ShieldCheck, Users, Save, RefreshCw,
+  Lock, UserCog, Check, X, UserPlus
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
@@ -21,6 +14,14 @@ const ACTIONS = [
   { key: "can_delete", label: "Delete" },
   { key: "can_approve", label: "Approve" }
 ];
+
+const emptyPermission = () => ({
+  can_view: false,
+  can_add: false,
+  can_edit: false,
+  can_delete: false,
+  can_approve: false
+});
 
 export default function Settings() {
   const { profile, session, role } = useAuth();
@@ -38,7 +39,11 @@ export default function Settings() {
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
   const [rolePermissions, setRolePermissions] = useState([]);
+
+  const [staff, setStaff] = useState([]);
   const [selectedRole, setSelectedRole] = useState("");
+  const [selectedUser, setSelectedUser] = useState("");
+  const [userPermissions, setUserPermissions] = useState([]);
 
   const [activeTab, setActiveTab] = useState("permissions");
   const [loading, setLoading] = useState(false);
@@ -55,97 +60,159 @@ export default function Settings() {
     if (isAdmin) loadAdministration();
   }, [isAdmin]);
 
+  useEffect(() => {
+    if (isAdmin && selectedUser) {
+      loadUserPermissions(selectedUser);
+    } else {
+      setUserPermissions([]);
+    }
+  }, [selectedUser, isAdmin]);
+
   async function loadAdministration() {
     setLoading(true);
     setStatus({ error: "", message: "" });
 
     try {
-      const [roleResult, permissionResult, assignmentResult] =
-        await Promise.all([
-          supabase
-            .from("school_roles")
-            .select("*")
-            .eq("school_id", SCHOOL_ID)
-            .order("role_name"),
+      const [
+        roleResult,
+        permissionResult,
+        assignmentResult,
+        staffResult
+      ] = await Promise.all([
+        supabase
+          .from("school_roles")
+          .select("*")
+          .eq("school_id", SCHOOL_ID)
+          .order("role_name"),
 
-          supabase
-            .from("school_permissions")
-            .select("*")
-            .order("module")
-            .order("permission_key"),
+        supabase
+          .from("school_permissions")
+          .select("*")
+          .order("module")
+          .order("permission_key"),
 
-          supabase
-            .from("school_role_permissions")
-            .select("*")
-            .eq("school_id", SCHOOL_ID)
-        ]);
+        supabase
+          .from("school_role_permissions")
+          .select("*")
+          .eq("school_id", SCHOOL_ID),
+
+        supabase
+          .from("academic_teachers")
+          .select("id, full_name, staff_number, auth_user_id")
+          .eq("school_id", SCHOOL_ID)
+          .order("full_name")
+      ]);
 
       if (roleResult.error) throw roleResult.error;
       if (permissionResult.error) throw permissionResult.error;
       if (assignmentResult.error) throw assignmentResult.error;
+      if (staffResult.error) throw staffResult.error;
 
       setRoles(roleResult.data || []);
       setPermissions(permissionResult.data || []);
       setRolePermissions(assignmentResult.data || []);
+      setStaff(staffResult.data || []);
 
       if (!selectedRole && roleResult.data?.length) {
-        const adminRole = roleResult.data.find(
+        const teacherRole = roleResult.data.find(
           item => item.role_name === "teacher"
         );
 
         setSelectedRole(
-          adminRole?.id || roleResult.data[0].id
+          teacherRole?.id || roleResult.data[0].id
         );
       }
+
+      if (!selectedUser) {
+        const linkedStaff = (staffResult.data || []).find(
+          item => item.auth_user_id
+        );
+
+        if (linkedStaff) {
+          setSelectedUser(linkedStaff.auth_user_id);
+        }
+      }
     } catch (error) {
-      setStatus({
-        error: error.message,
-        message: ""
-      });
+      setStatus({ error: error.message, message: "" });
     } finally {
       setLoading(false);
     }
   }
 
-  function getPermission(permissionId) {
+  async function loadUserPermissions(userId) {
+    try {
+      const { data, error } = await supabase
+        .from("school_user_permissions")
+        .select("*")
+        .eq("school_id", SCHOOL_ID)
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      setUserPermissions(data || []);
+    } catch (error) {
+      setStatus({ error: error.message, message: "" });
+    }
+  }
+
+  function getRolePermission(permissionId) {
     return rolePermissions.find(
       item =>
         item.role_id === selectedRole &&
         item.permission_id === permissionId
     ) || {
-      can_view: false,
-      can_add: false,
-      can_edit: false,
-      can_delete: false,
-      can_approve: false
+      ...emptyPermission(),
+      role_id: selectedRole,
+      permission_id: permissionId,
+      school_id: SCHOOL_ID
     };
   }
 
-  function togglePermission(permissionId, action) {
-    const existing = getPermission(permissionId);
+  function toggleRolePermission(permissionId, action) {
+    const existing = getRolePermission(permissionId);
 
     const updated = {
       ...existing,
-      role_id: selectedRole,
-      permission_id: permissionId,
-      school_id: SCHOOL_ID,
       [action]: !existing[action]
     };
 
-    setRolePermissions(previous => {
-      const filtered = previous.filter(
-        item =>
-          !(
-            item.role_id === selectedRole &&
-            item.permission_id === permissionId
-          )
-      );
-
-      return [...filtered, updated];
-    });
+    setRolePermissions(previous => [
+      ...previous.filter(
+        item => !(
+          item.role_id === selectedRole &&
+          item.permission_id === permissionId
+        )
+      ),
+      updated
+    ]);
   }
 
-  async function savePermissions() {
+  function getUserPermission(permissionId) {
+    return userPermissions.find(
+      item => item.permission_id === permissionId
+    ) || emptyPermission();
+  }
+
+  function toggleUserPermission(permissionId, action) {
+    const existing = getUserPermission(permissionId);
+
+    const updated = {
+      ...existing,
+      school_id: SCHOOL_ID,
+      user_id: selectedUser,
+      permission_id: permissionId,
+      [action]: !existing[action]
+    };
+
+    setUserPermissions(previous => [
+      ...previous.filter(
+        item => item.permission_id !== permissionId
+      ),
+      updated
+    ]);
+  }
+
+  async function saveRolePermissions() {
     if (!selectedRole) return;
 
     setSaving(true);
@@ -156,7 +223,7 @@ export default function Settings() {
         .filter(item => item.role_id === selectedRole)
         .map(item => ({
           school_id: SCHOOL_ID,
-          role_id: item.role_id,
+          role_id: selectedRole,
           permission_id: item.permission_id,
           can_view: item.can_view,
           can_add: item.can_add,
@@ -182,10 +249,62 @@ export default function Settings() {
 
       await loadAdministration();
     } catch (error) {
+      setStatus({ error: error.message, message: "" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveUserPermissions() {
+    if (!selectedUser) {
+      throw new Error("Select a staff member first.");
+    }
+
+    setSaving(true);
+    setStatus({ error: "", message: "" });
+
+    try {
+      const { error: deleteError } = await supabase
+        .from("school_user_permissions")
+        .delete()
+        .eq("school_id", SCHOOL_ID)
+        .eq("user_id", selectedUser);
+
+      if (deleteError) throw deleteError;
+
+      const rows = userPermissions
+        .filter(item =>
+          ACTIONS.some(action => item[action.key] === true)
+        )
+        .map(item => ({
+          school_id: SCHOOL_ID,
+          user_id: selectedUser,
+          permission_id: item.permission_id,
+          can_view: item.can_view,
+          can_add: item.can_add,
+          can_edit: item.can_edit,
+          can_delete: item.can_delete,
+          can_approve: item.can_approve
+        }));
+
+      if (rows.length) {
+        const { error } = await supabase
+          .from("school_user_permissions")
+          .upsert(rows, {
+            onConflict: "school_id,user_id,permission_id"
+          });
+
+        if (error) throw error;
+      }
+
       setStatus({
-        error: error.message,
-        message: ""
+        error: "",
+        message: "Individual staff permissions saved successfully."
       });
+
+      await loadUserPermissions(selectedUser);
+    } catch (error) {
+      setStatus({ error: error.message, message: "" });
     } finally {
       setSaving(false);
     }
@@ -199,16 +318,9 @@ export default function Settings() {
 
     try {
       const message = await action();
-
-      setStatus({
-        error: "",
-        message
-      });
+      setStatus({ error: "", message });
     } catch (error) {
-      setStatus({
-        error: error.message,
-        message: ""
-      });
+      setStatus({ error: error.message, message: "" });
     } finally {
       setSaving(false);
     }
@@ -225,17 +337,14 @@ export default function Settings() {
       .select("id");
 
     if (error) throw error;
-
-    if (!data?.length) {
-      throw new Error("Your profile details were not saved.");
-    }
+    if (!data?.length) throw new Error("Profile details were not saved.");
 
     return "Profile details saved successfully.";
   }
 
   async function changePassword() {
     if (passwords.next !== passwords.again) {
-      throw new Error("The two passwords do not match.");
+      throw new Error("The passwords do not match.");
     }
 
     if (passwords.next.length < 8) {
@@ -248,17 +357,10 @@ export default function Settings() {
 
     if (error) throw error;
 
-    setPasswords({
-      next: "",
-      again: ""
-    });
+    setPasswords({ next: "", again: "" });
 
     return "Password changed successfully.";
   }
-
-  const selectedRoleData = roles.find(
-    item => item.id === selectedRole
-  );
 
   const groupedPermissions = permissions.reduce((groups, permission) => {
     const module = permission.module || "Other";
@@ -269,6 +371,92 @@ export default function Settings() {
 
     return groups;
   }, {});
+
+  const linkedStaff = staff.filter(item => item.auth_user_id);
+
+  const selectedStaff = linkedStaff.find(
+    item => item.auth_user_id === selectedUser
+  );
+
+  function permissionTable(individual = false) {
+    return Object.entries(groupedPermissions).map(
+      ([module, items]) => (
+        <div className="finance-panel" key={module}>
+          <div className="panel-heading">
+            <h3>{module}</h3>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Permission</th>
+                  {ACTIONS.map(action => (
+                    <th key={action.key}>{action.label}</th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {items.map(permission => {
+                  const current = individual
+                    ? getUserPermission(permission.id)
+                    : getRolePermission(permission.id);
+
+                  return (
+                    <tr key={permission.id}>
+                      <td>
+                        <strong>{permission.permission_key}</strong>
+
+                        {permission.description && (
+                          <div className="muted">
+                            {permission.description}
+                          </div>
+                        )}
+                      </td>
+
+                      {ACTIONS.map(action => (
+                        <td key={action.key}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              individual
+                                ? toggleUserPermission(
+                                    permission.id,
+                                    action.key
+                                  )
+                                : toggleRolePermission(
+                                    permission.id,
+                                    action.key
+                                  )
+                            }
+                            style={{
+                              border: "1px solid #ddd",
+                              borderRadius: "6px",
+                              padding: "6px 10px",
+                              cursor: "pointer",
+                              background: current[action.key]
+                                ? "#dcfce7"
+                                : "#fee2e2"
+                            }}
+                            title={action.label}
+                          >
+                            {current[action.key]
+                              ? <Check size={16} />
+                              : <X size={16} />}
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )
+    );
+  }
 
   return (
     <div className="finance-page">
@@ -313,6 +501,14 @@ export default function Settings() {
 
               <button
                 className="secondary-button"
+                onClick={() => setActiveTab("individual")}
+              >
+                <UserPlus size={18} />
+                Individual permissions
+              </button>
+
+              <button
+                className="secondary-button"
                 onClick={() => setActiveTab("roles")}
               >
                 <Users size={18} />
@@ -342,14 +538,8 @@ export default function Settings() {
 
       {activeTab === "permissions" && isAdmin && (
         <div className="finance-panel">
-
           <div className="panel-heading">
-            <div>
-              <h2>Role permissions</h2>
-              <p className="muted">
-                Control what each staff role can do.
-              </p>
-            </div>
+            <h2>Role permissions</h2>
 
             <button
               className="secondary-button"
@@ -378,121 +568,109 @@ export default function Settings() {
             </select>
           </label>
 
-          {selectedRoleData && (
-            <p className="muted">
-              Editing permissions for{" "}
-              <strong>
-                {selectedRoleData.role_name.replaceAll("_", " ")}
-              </strong>
-            </p>
-          )}
-
           {loading ? (
             <p>Loading permissions...</p>
           ) : (
-            Object.entries(groupedPermissions).map(
-              ([module, items]) => (
-                <div key={module} className="finance-panel">
-
-                  <div className="panel-heading">
-                    <h3>{module}</h3>
-                  </div>
-
-                  <div style={{ overflowX: "auto" }}>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Permission</th>
-
-                          {ACTIONS.map(action => (
-                            <th key={action.key}>
-                              {action.label}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-
-                      <tbody>
-                        {items.map(permission => {
-                          const current = getPermission(permission.id);
-
-                          return (
-                            <tr key={permission.id}>
-                              <td>
-                                <strong>
-                                  {permission.permission_key}
-                                </strong>
-
-                                {permission.description && (
-                                  <div className="muted">
-                                    {permission.description}
-                                  </div>
-                                )}
-                              </td>
-
-                              {ACTIONS.map(action => (
-                                <td key={action.key}>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      togglePermission(
-                                        permission.id,
-                                        action.key
-                                      )
-                                    }
-                                    title={action.label}
-                                    style={{
-                                      border: "1px solid #ddd",
-                                      borderRadius: "6px",
-                                      padding: "6px 10px",
-                                      cursor: "pointer",
-                                      background: current[action.key]
-                                        ? "#dcfce7"
-                                        : "#fee2e2"
-                                    }}
-                                  >
-                                    {current[action.key] ? (
-                                      <Check size={16} />
-                                    ) : (
-                                      <X size={16} />
-                                    )}
-                                  </button>
-                                </td>
-                              ))}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                </div>
-              )
-            )
+            permissionTable(false)
           )}
 
           <button
             className="primary-button"
-            onClick={savePermissions}
+            onClick={saveRolePermissions}
             disabled={saving || loading || !selectedRole}
           >
             <Save size={17} />
             {saving ? "Saving..." : "Save role permissions"}
           </button>
+        </div>
+      )}
 
+      {activeTab === "individual" && isAdmin && (
+        <div className="finance-panel">
+
+          <div className="panel-heading">
+            <div>
+              <h2>Individual Staff Permissions</h2>
+              <p className="muted">
+                Give additional permissions to a specific staff member.
+              </p>
+            </div>
+
+            <button
+              className="secondary-button"
+              onClick={() => loadUserPermissions(selectedUser)}
+              disabled={!selectedUser}
+            >
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+          </div>
+
+          <label className="field">
+            Select staff member
+
+            <select
+              value={selectedUser}
+              onChange={e => setSelectedUser(e.target.value)}
+            >
+              <option value="">Select staff member</option>
+
+              {linkedStaff.map(item => (
+                <option
+                  key={item.auth_user_id}
+                  value={item.auth_user_id}
+                >
+                  {item.full_name}
+                  {item.staff_number ? ` (${item.staff_number})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {!linkedStaff.length && (
+            <p className="muted">
+              No staff login accounts have been linked yet.
+            </p>
+          )}
+
+          {selectedStaff && (
+            <>
+              <div className="success-message">
+                Managing additional permissions for{" "}
+                <strong>{selectedStaff.full_name}</strong>.
+              </div>
+
+              <div className="error-message">
+                These are additional grants, not restrictions.
+                Unticking a grant removes that individual grant,
+                but does not revoke access inherited from the staff
+                member's role.
+              </div>
+
+              {loading ? (
+                <p>Loading individual permissions...</p>
+              ) : (
+                permissionTable(true)
+              )}
+
+              <button
+                className="primary-button"
+                onClick={saveUserPermissions}
+                disabled={saving || loading}
+              >
+                <Save size={17} />
+                {saving ? "Saving..." : "Save individual permissions"}
+              </button>
+            </>
+          )}
         </div>
       )}
 
       {activeTab === "roles" && isAdmin && (
         <div className="finance-panel">
-
           <div className="panel-heading">
             <h2>Staff roles</h2>
           </div>
-
-          <p className="muted">
-            These are the roles currently configured for the school.
-          </p>
 
           <div style={{ overflowX: "auto" }}>
             <table className="data-table">
@@ -508,13 +686,9 @@ export default function Settings() {
                 {roles.map(item => (
                   <tr key={item.id}>
                     <td>
-                      <strong>
-                        {item.role_name.replaceAll("_", " ")}
-                      </strong>
+                      {item.role_name.replaceAll("_", " ")}
                     </td>
-
                     <td>{item.description || "—"}</td>
-
                     <td>
                       {item.is_system_role
                         ? "System role"
@@ -525,21 +699,12 @@ export default function Settings() {
               </tbody>
             </table>
           </div>
-
-          <p className="muted">
-            Custom role creation and assignment will be added after
-            updating the membership role constraint safely.
-          </p>
-
         </div>
       )}
 
       {activeTab === "profile" && (
         <div className="finance-panel">
-
-          <div className="panel-heading">
-            <h2>My details</h2>
-          </div>
+          <h2>My details</h2>
 
           <form
             className="deposit-form"
@@ -579,16 +744,12 @@ export default function Settings() {
               Save details
             </button>
           </form>
-
         </div>
       )}
 
       {activeTab === "password" && (
         <div className="finance-panel">
-
-          <div className="panel-heading">
-            <h2>Change password</h2>
-          </div>
+          <h2>Change password</h2>
 
           <form
             className="deposit-form"
@@ -634,7 +795,6 @@ export default function Settings() {
               Change password
             </button>
           </form>
-
         </div>
       )}
 
