@@ -52,22 +52,15 @@ export default function Dashboard() {
 
   const canSee = section => {
     if (section.always || role === "admin") return true;
-
-    if (section.roles && !section.roles.includes(role)) return false;
-
-    if (section.roles) return true;
-
+    if (section.roles) return section.roles.includes(role);
     const needed = section.permissions || (section.permission ? [section.permission] : []);
-
     return needed.some(permission => hasPermission(permission, "view"));
   };
 
   const visible = sections.filter(canSee);
 
   useEffect(() => {
-    if (!visible.some(section => section.name === active)) {
-      setActive("Overview");
-    }
+    if (!visible.some(section => section.name === active)) setActive("Overview");
   }, [active, role, visible.length]);
 
   const open = name => {
@@ -83,29 +76,20 @@ export default function Dashboard() {
     <div className="app-shell">
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="small-brand">
-            <GraduationCap size={22} />
-          </div>
+          <div className="small-brand"><GraduationCap size={22} /></div>
           <div>
             <strong>ST. PETERS NGONYI</strong>
             <span>School Portal</span>
           </div>
         </div>
 
-        <div className="nav-caption">
-          {isStudent ? "STUDENT ACCESS" : "WORKSPACE"}
-        </div>
+        <div className="nav-caption">{isStudent ? "STUDENT ACCESS" : "WORKSPACE"}</div>
 
         <nav>
           {visible.map(item => {
             const Icon = item.icon;
-
             return (
-              <button
-                key={item.name}
-                className={`nav-item ${active === item.name ? "active" : ""}`}
-                onClick={() => open(item.name)}
-              >
+              <button key={item.name} className={`nav-item ${active === item.name ? "active" : ""}`} onClick={() => open(item.name)}>
                 <Icon size={18} />
                 <span>{item.name}</span>
               </button>
@@ -121,15 +105,63 @@ export default function Dashboard() {
 
       <main className="main-area">
         <header className="topbar">
-          <button
-            className="mobile-menu"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle menu"
-          >
+          <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">
             <Menu />
           </button>
 
           <div>
-            <span className="topbar-school">
-              St. Peters Ngonyi Senior Hybrid School
-            </
+            <span className="topbar-school">St. Peters Ngonyi Senior Hybrid School</span>
+            <span className="topbar-sub">{isStudent ? "Student portal" : "Management workspace"}</span>
+          </div>
+
+          <div className="user-chip">
+            <div className="avatar">{(profile?.full_name || "U").slice(0, 1).toUpperCase()}</div>
+            <div>
+              <strong>{profile?.full_name || "Portal user"}</strong>
+              <span>{(role || "user").replaceAll("_", " ")}</span>
+            </div>
+          </div>
+        </header>
+
+        <section className="content">
+          {View ? (
+            <View />
+          ) : (
+            <>
+              <div className="welcome-row">
+                <div>
+                  <p className="eyebrow">{isStudent ? "STUDENT PORTAL" : "SCHOOL MANAGEMENT"}</p>
+                  <h1>Overview</h1>
+                  <p className="muted">Welcome to your {isStudent ? "student portal" : "school workspace"}.</p>
+                </div>
+                <span className="role-pill">{(role || "USER").toUpperCase()} ACCESS</span>
+              </div>
+
+              <div className="welcome-card">
+                <div>
+                  <span className="card-kicker">INTEGRATED SCHOOL PLATFORM</span>
+                  <h2>Good day, {firstName}.</h2>
+                  <p>Your workspace is ready. Choose a module below.</p>
+                </div>
+                <div className="welcome-icon"><GraduationCap size={48} /></div>
+              </div>
+
+              <div className="module-grid">
+                {visible.filter(item => item.name !== "Overview").map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <button key={item.name} className="module-card" onClick={() => open(item.name)}>
+                      <Icon size={24} />
+                      <strong>{item.name}</strong>
+                      <span>Open</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
