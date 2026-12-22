@@ -9,6 +9,7 @@ import {
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
 import ReportCards from "./ReportCards";
+import { CatsManager, StudentCats, Transcript } from "./AcademicExtras";
 import { printDocument } from "../lib/document";
 
 const tabs = [
@@ -21,6 +22,8 @@ const tabs = [
   { id: "timetable", label: "Timetables", icon: Clock },
   { id: "exams", label: "Examinations", icon: ClipboardList },
   { id: "marks", label: "Marks Entry", icon: BarChart3 },
+  { id: "cats", label: "CATs", icon: ClipboardList },
+  { id: "transcripts", label: "Transcripts", icon: GraduationCap },
   { id: "reports", label: "Report Cards", icon: FileText }
 ];
 
@@ -39,7 +42,9 @@ const empty = {
   years: [],
   terms: [],
   assignments: [],
-  timetable: []
+  timetable: [],
+  cats: [],
+  cat_marks: []
 };
 
 const inputClass =
@@ -214,7 +219,7 @@ export default function Academics() {
   const [form, setForm] = useState({});
 
   // Access rules: students see only their own results; only staff can open edit forms.
-  const allowedTabs = tabs.filter(t => isStudent ? t.id === "reports" : canEdit || ["overview", "reports"].includes(t.id));
+  const allowedTabs = tabs.filter(t => isStudent ? ["reports", "cats", "transcripts"].includes(t.id) : canEdit || ["overview", "reports"].includes(t.id));
   const fallbackTab = isStudent ? "reports" : "overview";
   const activeTab = allowedTabs.some(t => t.id === requestedTab) ? requestedTab : fallbackTab;
   const modal = canEdit ? modalState : "";
@@ -260,7 +265,9 @@ export default function Academics() {
           ["exams", table("exams", "created_at", false)],
           ["marks", supabase.from("marks").select("*").eq("school_id", SCHOOL_ID).eq("student_id", student.id)],
           ["years", table("academic_years", "year_name", false)],
-          ["terms", supabase.from("academic_terms").select("*").eq("school_id", SCHOOL_ID)]
+          ["terms", supabase.from("academic_terms").select("*").eq("school_id", SCHOOL_ID)],
+          ["cats", table("cats", "created_at", false)],
+          ["cat_marks", supabase.from("cat_marks").select("*").eq("school_id", SCHOOL_ID).eq("student_id", student.id)]
         ];
       } else {
         requests = [
@@ -272,6 +279,8 @@ export default function Academics() {
           ["teachers", table("academic_teachers", "full_name")],
           ["years", table("academic_years", "year_name", false)],
           ["terms", supabase.from("academic_terms").select("*").eq("school_id", SCHOOL_ID)],
+          ["cats", table("cats", "created_at", false)],
+          ["cat_marks", supabase.from("cat_marks").select("*").eq("school_id", SCHOOL_ID)],
           ["assignments", supabase.from("teacher_assignments").select("*").eq("school_id", SCHOOL_ID)],
           ["timetable", supabase.from("academic_timetables").select("*").eq("school_id", SCHOOL_ID)]
         ];
@@ -1422,6 +1431,9 @@ export default function Academics() {
       {activeTab === "reports" && (isStudent
         ? <StudentResults student={data.students[0]} exams={data.exams} subjects={data.subjects} marks={data.marks} />
         : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
+
+      {activeTab === "cats" && (isStudent ? <StudentCats data={data} /> : <CatsManager data={data} isAdmin={isAdmin} notify={notify} reload={loadData} />)}
+      {activeTab === "transcripts" && <Transcript data={data} isStudent={isStudent} />}
 
       {/* MODALS */}
       {modal === "class" && (
