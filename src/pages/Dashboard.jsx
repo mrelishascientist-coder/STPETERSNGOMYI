@@ -1,19 +1,9 @@
 import { useState, useEffect } from "react";
 
 import {
-  LayoutDashboard,
-  Users,
-  Wallet,
-  GraduationCap,
-  ClipboardCheck,
-  BedDouble,
-  ShieldAlert,
-  Megaphone,
-  BarChart3,
-  Settings,
-  LogOut,
-  Menu,
-  UserCog
+  LayoutDashboard, Users, Wallet, GraduationCap,
+  ClipboardCheck, BedDouble, ShieldAlert, Megaphone,
+  BarChart3, Settings, LogOut, Menu, UserCog
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
@@ -24,57 +14,39 @@ import Academics from "./Academics";
 import Attendance from "./Attendance";
 import Reports from "./Reports";
 import Announcements from "./Announcements";
-import Discipline from "./Discipline";
 import Boarding from "./Boarding";
 import UserManagement from "./UserManagement";
 
 const sections = [
   { name: "Overview", icon: LayoutDashboard },
-
   { name: "Students", icon: Users, permission: "students.view" },
-
   { name: "Finance", icon: Wallet, permission: "finance.view" },
-
   { name: "Academics", icon: GraduationCap, permission: "academics.view" },
-
   { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
-
   {
     name: "Boarding & Welfare",
     icon: BedDouble,
     permissions: ["boarding.view", "welfare.view"]
   },
-
   { name: "Discipline", icon: ShieldAlert, permission: "discipline.view" },
-
   { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
-
   { name: "Reports", icon: BarChart3, permission: "reports.view" },
-
   {
     name: "User Management",
     icon: UserCog,
     permissions: ["users.manage", "roles.manage"]
   },
-
   { name: "Settings", icon: Settings, permission: "settings.manage" }
 ];
 
 export default function Dashboard() {
-  const {
-    profile,
-    role,
-    signOut,
-    hasPermission
-  } = useAuth();
+  const { profile, role, signOut, hasPermission } = useAuth();
 
   const [active, setActive] = useState("Overview");
   const [menuOpen, setMenuOpen] = useState(false);
 
   function canSeeSection(section) {
-    if (section.name === "Overview") return true;
-
-    if (role === "admin") return true;
+    if (section.name === "Overview" || role === "admin") return true;
 
     if (section.permission) {
       return hasPermission(section.permission, "view");
@@ -122,14 +94,29 @@ export default function Dashboard() {
       case "Announcements":
         return <Announcements />;
 
-      case "Discipline":
-        return <Discipline />;
-
       case "Boarding & Welfare":
         return <Boarding />;
 
       case "User Management":
         return <UserManagement />;
+
+      case "Discipline":
+        return (
+          <div className="placeholder-card">
+            <ShieldAlert size={30} />
+            <h2>Discipline Management</h2>
+            <p>This module is awaiting reconnection.</p>
+          </div>
+        );
+
+      case "Settings":
+        return (
+          <div className="placeholder-card">
+            <Settings size={30} />
+            <h2>School Settings</h2>
+            <p>Settings module is under development.</p>
+          </div>
+        );
 
       default:
         return null;
@@ -194,14 +181,12 @@ export default function Dashboard() {
             <span className="topbar-school">
               St. Peters Ngonyi Senior Hybrid School
             </span>
-
             <span className="topbar-sub">
               Management workspace
             </span>
           </div>
 
           <div className="user-chip">
-
             <div className="avatar">
               {(profile?.full_name || "U").slice(0, 1).toUpperCase()}
             </div>
@@ -210,7 +195,6 @@ export default function Dashboard() {
               <strong>{profile?.full_name || "Portal user"}</strong>
               <span>{(role || "user").replaceAll("_", " ")}</span>
             </div>
-
           </div>
 
         </header>
@@ -218,11 +202,8 @@ export default function Dashboard() {
         <section className="content">
 
           {active === "Overview" ? (
-
             <>
-
               <div className="welcome-row">
-
                 <div>
                   <p className="eyebrow">SCHOOL MANAGEMENT</p>
                   <h1>Overview</h1>
@@ -234,11 +215,9 @@ export default function Dashboard() {
                 <span className="role-pill">
                   {(role || "USER").toUpperCase()} ACCESS
                 </span>
-
               </div>
 
               <div className="welcome-card">
-
                 <div>
                   <span className="card-kicker">
                     INTEGRATED SCHOOL PLATFORM
@@ -250,18 +229,16 @@ export default function Dashboard() {
 
                   <p>
                     Your school workspace is ready.
-                    Choose an authorised module below to get started.
+                    Choose an authorised module below.
                   </p>
                 </div>
 
                 <div className="welcome-icon">
                   <GraduationCap size={48} />
                 </div>
-
               </div>
 
               <div className="module-grid">
-
                 {visibleSections
                   .filter(item => item.name !== "Overview")
                   .map(item => {
@@ -278,20 +255,14 @@ export default function Dashboard() {
                         </div>
 
                         <strong>{item.name}</strong>
-
                         <span>Open module →</span>
                       </button>
                     );
                   })}
-
               </div>
-
             </>
-
           ) : (
-
             renderModule()
-
           )}
 
           <footer>
@@ -302,7 +273,6 @@ export default function Dashboard() {
         </section>
 
       </main>
-
     </div>
   );
 }
