@@ -213,26 +213,25 @@ export function Transcript({ data, isStudent }) {
   const [busy, setBusy] = useState(false);
   const officer = preparedBy ?? auth?.profile?.full_name ?? "";
 
-  // Staff copies are recorded first, which gives each one a reference and QR code.
+  // Each copy is recorded first, which gives it a reference and QR code.
+  // The database only lets students record unofficial copies of their own.
+  const newRef = () => {
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+    return `SPN-${stamp}-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+  };
   const printAll = async sheets => {
-    if (isStudent) return printTranscripts(sheets);
     setBusy(true);
     setStatus("Preparing...");
-    let problem = "";
-    const ready = [];
-    for (const t of sheets) {
-      let ref = null;
-      if (!problem) {
-        const { data: issued, error } = await supabase.rpc("issue_transcript",
-          { p_student: t.student.id, p_year: year, p_overall: t.overall, p_grade: t.grade });
-        if (error) problem = error.message;
-        else ref = issued;
-      }
-      ready.push({ ...t, ref, preparedBy: officer });
-    }
-    setStatus(problem ? `Printed without a QR code: ${problem}` : "");
+    const rows = sheets.map(t => ({
+      ref: newRef(), school_id: SCHOOL_ID, student_id: t.student.id,
+      admission_number: t.student.admission_number, student_name: t.student.full_name,
+      academic_year: year, overall: t.overall === null ? null : Number(t.overall.toFixed(1)),
+      grade: t.grade, official: !isStudent
+    }));
+    const { error } = await supabase.from("transcript_issues").insert(rows);
+    setStatus(error ? `Printed without a QR code: ${error.message}` : "");
     setBusy(false);
-    printTranscripts(ready);
+    printTranscripts(sheets.map((t, i) => ({ ...t, ref: error ? null : rows[i].ref, preparedBy: isStudent ? "" : officer })));
   };
   const print = () => printAll([sheetFor(student)]);
 
