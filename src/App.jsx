@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import Verify from "./pages/Verify";
 
 function ProtectedRoute({ children }) {
   const { session, loading, role } = useAuth();
@@ -16,6 +17,9 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   const { session } = useAuth();
+  // The QR code on a transcript opens this public page: /?verify=REFERENCE
+  const verifyRef = new URLSearchParams(window.location.search).get("verify");
+  if (verifyRef) return <Verify code={verifyRef} />;
   return <Routes>
     <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
     <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
