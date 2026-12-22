@@ -37,10 +37,18 @@ const staffSections = [
   { name: "Finance", icon: Wallet, permission: "finance.view" },
   { name: "Academics", icon: GraduationCap, permission: "academics.view" },
   { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
-  { name: "Boarding & Welfare", icon: BedDouble, permissions: ["boarding.view", "welfare.view"] },
+  {
+    name: "Boarding & Welfare",
+    icon: BedDouble,
+    permissions: ["boarding.view", "welfare.view"]
+  },
   { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
   { name: "Reports", icon: BarChart3, permission: "reports.view" },
-  { name: "User Management", icon: UserCog, permissions: ["users.manage", "roles.manage"] },
+  {
+    name: "User Management",
+    icon: UserCog,
+    permissions: ["users.manage", "roles.manage"]
+  },
   { name: "Settings", icon: Settings, permission: "settings.manage" }
 ];
 
@@ -60,10 +68,9 @@ export default function Dashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isStudent = role === "student";
-
   const sections = isStudent ? studentSections : staffSections;
 
-  const visibleSections = sections.filter(section => {
+  const visibleSections = sections.filter((section) => {
     if (section.name === "Overview") return true;
     if (isStudent && section.name === "My Finances") return true;
 
@@ -72,7 +79,7 @@ export default function Dashboard() {
     }
 
     if (section.permissions) {
-      return section.permissions.some(permission =>
+      return section.permissions.some((permission) =>
         hasPermission(permission, "view")
       );
     }
@@ -90,6 +97,7 @@ export default function Dashboard() {
       return (
         <div>
           <h1>Welcome, {profile?.full_name || "User"}</h1>
+
           <p>
             {isStudent
               ? "Welcome to your student portal."
@@ -98,8 +106,8 @@ export default function Dashboard() {
 
           <div className="dashboard-quick-links">
             {visibleSections
-              .filter(section => section.name !== "Overview")
-              .map(section => {
+              .filter((section) => section.name !== "Overview")
+              .map((section) => {
                 const Icon = section.icon;
 
                 return (
@@ -137,4 +145,111 @@ export default function Dashboard() {
       }
     }
 
-    switch (active)
+    switch (active) {
+      case "Students":
+        return <Students />;
+
+      case "Finance":
+        return <Finance />;
+
+      case "Academics":
+        return <Academics />;
+
+      case "Attendance":
+        return <Attendance />;
+
+      case "Boarding & Welfare":
+        return <Boarding />;
+
+      case "Announcements":
+        return <Announcements />;
+
+      case "Reports":
+        return <Reports />;
+
+      case "User Management":
+        return <UserManagement />;
+
+      case "Settings":
+        return <SettingsPage />;
+
+      default:
+        return null;
+    }
+  }
+
+  return (
+    <div className="school-dashboard">
+      <header className="dashboard-mobile-header">
+        <button
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-label="Toggle navigation"
+        >
+          <Menu size={23} />
+        </button>
+
+        <strong>St. Peters Ngonyi</strong>
+      </header>
+
+      <aside className={`dashboard-sidebar ${menuOpen ? "open" : ""}`}>
+        <div className="dashboard-brand">
+          <GraduationCap size={30} />
+
+          <div>
+            <h2>School Portal</h2>
+            <span>Management System</span>
+          </div>
+        </div>
+
+        <div className="dashboard-school-name">
+          <strong>St. Peters Ngonyi</strong>
+          <span>Senior Hybrid School</span>
+        </div>
+
+        <nav className="dashboard-navigation">
+          <p className="navigation-heading">
+            {isStudent ? "STUDENT ACCESS" : "WORKSPACE"}
+          </p>
+
+          {visibleSections.map((section) => {
+            const Icon = section.icon;
+
+            return (
+              <button
+                key={section.name}
+                onClick={() => openModule(section.name)}
+                className={`dashboard-nav-item ${
+                  active === section.name ? "active" : ""
+                }`}
+              >
+                <Icon size={19} />
+                <span>{section.name}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="dashboard-sidebar-bottom">
+          <div className="dashboard-user">
+            <div className="user-avatar">
+              {(profile?.full_name || "U").charAt(0).toUpperCase()}
+            </div>
+
+            <div className="user-details">
+              <strong>{profile?.full_name || "User"}</strong>
+              <span>{role || "Member"}</span>
+            </div>
+          </div>
+
+          <button className="dashboard-signout" onClick={signOut}>
+            <LogOut size={18} />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="dashboard-main">
+        <header className="dashboard-topbar">
+          <div>
+            <span className="topbar-label">
+              {isStudent ? "ST
