@@ -16,6 +16,7 @@ import Reports from "./Reports";
 import Announcements from "./Announcements";
 import Boarding from "./Boarding";
 import UserManagement from "./UserManagement";
+import SchoolSettings from "./Settings";
 
 const sections = [
   { name: "Overview", icon: LayoutDashboard },
@@ -100,21 +101,15 @@ export default function Dashboard() {
       case "User Management":
         return <UserManagement />;
 
+      case "Settings":
+        return <SchoolSettings />;
+
       case "Discipline":
         return (
           <div className="placeholder-card">
             <ShieldAlert size={30} />
             <h2>Discipline Management</h2>
             <p>This module is awaiting reconnection.</p>
-          </div>
-        );
-
-      case "Settings":
-        return (
-          <div className="placeholder-card">
-            <Settings size={30} />
-            <h2>School Settings</h2>
-            <p>Settings module is under development.</p>
           </div>
         );
 
@@ -125,9 +120,7 @@ export default function Dashboard() {
 
   return (
     <div className="app-shell">
-
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-
         <div className="sidebar-brand">
           <div className="small-brand">
             <GraduationCap size={22} />
@@ -162,13 +155,10 @@ export default function Dashboard() {
           <LogOut size={18} />
           Sign out
         </button>
-
       </aside>
 
       <main className="main-area">
-
         <header className="topbar">
-
           <button
             className="mobile-menu"
             onClick={() => setMenuOpen(!menuOpen)}
@@ -196,11 +186,9 @@ export default function Dashboard() {
               <span>{(role || "user").replaceAll("_", " ")}</span>
             </div>
           </div>
-
         </header>
 
         <section className="content">
-
           {active === "Overview" ? (
             <>
               <div className="welcome-row">
@@ -269,9 +257,7 @@ export default function Dashboard() {
             © {new Date().getFullYear()} St. Peters Ngonyi Senior Hybrid School
             · Secure school portal
           </footer>
-
         </section>
-
       </main>
     </div>
   );
