@@ -1,5 +1,5 @@
 ```jsx
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 import {
   LayoutDashboard,
@@ -13,10 +13,9 @@ import {
   Settings,
   LogOut,
   Menu,
-  UserCog,
   BookOpen,
   FileText,
-  X
+  UserCog
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
@@ -38,22 +37,10 @@ const staffSections = [
   { name: "Finance", icon: Wallet, permission: "finance.view" },
   { name: "Academics", icon: GraduationCap, permission: "academics.view" },
   { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
-  {
-    name: "Boarding & Welfare",
-    icon: BedDouble,
-    permissions: ["boarding.view", "welfare.view"]
-  },
-  {
-    name: "Announcements",
-    icon: Megaphone,
-    permission: "announcements.view"
-  },
+  { name: "Boarding & Welfare", icon: BedDouble, permissions: ["boarding.view", "welfare.view"] },
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
   { name: "Reports", icon: BarChart3, permission: "reports.view" },
-  {
-    name: "User Management",
-    icon: UserCog,
-    permissions: ["users.manage", "roles.manage"]
-  },
+  { name: "User Management", icon: UserCog, permissions: ["users.manage", "roles.manage"] },
   { name: "Settings", icon: Settings, permission: "settings.manage" }
 ];
 
@@ -63,11 +50,7 @@ const studentSections = [
   { name: "My Report Cards", icon: FileText, permission: "reports.view" },
   { name: "My Assignments", icon: BookOpen, permission: "assignments.view" },
   { name: "My Finances", icon: Wallet },
-  {
-    name: "Announcements",
-    icon: Megaphone,
-    permission: "announcements.view"
-  }
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" }
 ];
 
 export default function Dashboard() {
@@ -80,9 +63,8 @@ export default function Dashboard() {
 
   const sections = isStudent ? studentSections : staffSections;
 
-  function canSeeSection(section) {
+  const visibleSections = sections.filter(section => {
     if (section.name === "Overview") return true;
-
     if (isStudent && section.name === "My Finances") return true;
 
     if (section.permission) {
@@ -96,15 +78,7 @@ export default function Dashboard() {
     }
 
     return false;
-  }
-
-  const visibleSections = sections.filter(canSeeSection);
-
-  useEffect(() => {
-    if (!visibleSections.some(section => section.name === active)) {
-      setActive("Overview");
-    }
-  }, [active, role, visibleSections.length]);
+  });
 
   function openModule(name) {
     setActive(name);
@@ -114,17 +88,53 @@ export default function Dashboard() {
   function renderModule() {
     if (active === "Overview") {
       return (
-        <div className="dashboard-overview">
-          <h1>Overview</h1>
-
+        <div>
+          <h1>Welcome, {profile?.full_name || "User"}</h1>
           <p>
-            Welcome to your {isStudent ? "student" : "school"} workspace.
+            {isStudent
+              ? "Welcome to your student portal."
+              : "Welcome to the school management workspace."}
           </p>
 
-          <div className="dashboard-welcome-card">
-            <GraduationCap size={35} />
+          <div className="dashboard-quick-links">
+            {visibleSections
+              .filter(section => section.name !== "Overview")
+              .map(section => {
+                const Icon = section.icon;
 
-            <div>
-              <h2>
-                {isStudent ? "Student Portal" : "School Management"}
-              </h
+                return (
+                  <button
+                    key={section.name}
+                    onClick={() => openModule(section.name)}
+                  >
+                    <Icon size={22} />
+                    {section.name}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      );
+    }
+
+    if (isStudent) {
+      switch (active) {
+        case "My Finances":
+          return <Finance />;
+
+        case "My Results":
+        case "My Report Cards":
+          return <Reports />;
+
+        case "My Assignments":
+          return <Assignments />;
+
+        case "Announcements":
+          return <Announcements />;
+
+        default:
+          return null;
+      }
+    }
+
+    switch (active)
