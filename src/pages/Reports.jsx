@@ -52,7 +52,6 @@ const OFFICES = [
 const REPORTS = {
   academics: [
     { id: "academic-performance", name: "Examination Performance Report" },
-    { id: "student-transcript", name: "Student Academic Transcript" },
     { id: "class-register", name: "Class Student Register" },
   ],
   boarding: [

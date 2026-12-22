@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { useAuth } from "../auth/AuthContext";
 import { Plus, Save, Printer, Trash2 } from "lucide-react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { gradeFor } from "../lib/grading";
-import { printDocument } from "../lib/document";
+import { printTranscripts } from "./transcript";
 
 // How a subject's overall mark is made up. Change this one number to match school policy.
 export const CAT_WEIGHT = 0.3; // CATs count 30%, the end-of-term exam 70%
@@ -177,7 +178,7 @@ export function Transcript({ data, isStudent }) {
   const [yearPick, setYearPick] = useState("");
   const year = Number(yearPick || years[0]);
 
-  const build = () => {
+  const build = student => {
     const bySubject = {};
     const slot = id => (bySubject[id] ||= { cats: [], exams: [] });
     data.cat_marks.filter(m => m.student_id === student.id).forEach(m => {
@@ -198,24 +199,53 @@ export function Transcript({ data, isStudent }) {
     return { rows, overall, grade: gradeFor(overall, curriculum) };
   };
 
-  const result = student && year ? build() : null;
+  const result = student && year ? build(student) : null;
   const className = student ? data.classes.find(c => c.id === student.class_id) : null;
 
-  const print = () => printDocument({
-    office: "Office of Academics", title: "Academic transcript",
-    details: [["Student", student.full_name], ["Admission number", student.admission_number],
-      ["Class", className ? `${className.class_name} ${className.stream || ""}`.trim() : ""], ["Academic year", year]],
-    head: ["Subject", "CAT %", "Exam %", "Overall %", "Grade"],
-    rows: result.rows.map(r => [r.name, show(r.cat), show(r.exam), show(r.overall), r.grade]),
-    note: `Overall performance: ${show(result.overall)}% (grade ${result.grade}) across ${result.rows.length} subjects. Overall mark = CATs ${CAT_WEIGHT * 100}% and examinations ${100 - CAT_WEIGHT * 100}%.`,
-    signers: ["Academic Office", "Principal"]
-  });
+  const sheetFor = s => {
+    const cls = data.classes.find(c => c.id === s.class_id);
+    return { ...build(s), student: s, year, weight: CAT_WEIGHT, official: !isStudent,
+      className: cls ? `${cls.class_name} ${cls.stream || ""}`.trim() : "", curriculum: cls?.curriculum };
+  };
+  const auth = useAuth();
+  const [preparedBy, setPreparedBy] = useState(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const officer = preparedBy ?? auth?.profile?.full_name ?? "";
+
+  // Staff copies are recorded first, which gives each one a reference and QR code.
+  const printAll = async sheets => {
+    if (isStudent) return printTranscripts(sheets);
+    setBusy(true);
+    setStatus("Preparing...");
+    let problem = "";
+    const ready = [];
+    for (const t of sheets) {
+      let ref = null;
+      if (!problem) {
+        const { data: issued, error } = await supabase.rpc("issue_transcript",
+          { p_student: t.student.id, p_year: year, p_overall: t.overall, p_grade: t.grade });
+        if (error) problem = error.message;
+        else ref = issued;
+      }
+      ready.push({ ...t, ref, preparedBy: officer });
+    }
+    setStatus(problem ? `Printed without a QR code: ${problem}` : "");
+    setBusy(false);
+    printTranscripts(ready);
+  };
+  const print = () => printAll([sheetFor(student)]);
+
+  const [classPick, setClassPick] = useState("");
+  const classSheets = classPick && year
+    ? data.students.filter(s => s.class_id === classPick && s.status !== "inactive").map(sheetFor).filter(t => t.rows.length)
+    : [];
 
   return (
     <section className={panel}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h2 className="text-lg font-bold">Academic transcript</h2><p className="text-sm text-slate-500">Office of Academics. Print it or save it as a PDF.</p></div>
-        <button className={primary} disabled={!result?.rows.length} onClick={print}><Printer size={16} /> Print / save PDF</button>
+        <button className={primary} disabled={busy || !result?.rows.length} onClick={print}><Printer size={16} /> Print / save PDF</button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {!isStudent && <Label text="Student"><select className={field} value={pickedId} onChange={e => setPickedId(e.target.value)}>
@@ -223,6 +253,13 @@ export function Transcript({ data, isStudent }) {
         <Label text="Academic year"><select className={field} value={year || ""} onChange={e => setYearPick(e.target.value)}>
           {years.length === 0 && <option value="">No records</option>}{years.map(y => <option key={y}>{y}</option>)}</select></Label>
       </div>
+      {status && <p role="status" className="text-sm font-semibold">{status}</p>}
+      {!isStudent && <div className="flex flex-wrap items-end gap-3">
+        <Label text="Prepared by / Designation"><input className={field} value={officer} onChange={e => setPreparedBy(e.target.value)} /></Label>
+        <Label text="Or a whole class"><select className={field} value={classPick} onChange={e => setClassPick(e.target.value)}>
+          <option value="">Select class</option>{data.classes.map(c => <option key={c.id} value={c.id}>{c.class_name} {c.stream}</option>)}</select></Label>
+        <button className={primary} disabled={busy || !classSheets.length} onClick={() => printAll(classSheets)}><Printer size={16} /> Print class ({classSheets.length})</button>
+      </div>}
       {!student ? <p className="text-sm text-slate-500">Choose a student to see the transcript.</p>
         : !result?.rows.length ? <p className="text-sm text-slate-500">No CAT or examination marks for {year}.</p> : <>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
