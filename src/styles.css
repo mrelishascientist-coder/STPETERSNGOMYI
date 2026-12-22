@@ -177,3 +177,29 @@ table input[type=checkbox]{width:15px;height:15px;cursor:pointer}
     width: 100%;
   }
 }
+
+/* Pop-ups, messages */
+.fixed { position: fixed; }
+.sticky { position: sticky; }
+.top-0 { top: 0; }
+
+/* Dark backdrop with the form centred on screen */
+.fixed.inset-0 {
+  top: 0; right: 0; bottom: 0; left: 0;
+  z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.55);
+}
+.fixed.inset-0 > div {
+  width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto;
+  padding: 16px;
+  background: #fff; color: #0f172a; border-radius: 16px;
+}
+
+/* Message at the top right */
+.fixed.right-5.top-5 {
+  top: 20px; right: 20px; z-index: 1100;
+  max-width: 320px; padding: 12px 18px;
+  background: #0f172a; color: #fff; border-radius: 12px;
+}
