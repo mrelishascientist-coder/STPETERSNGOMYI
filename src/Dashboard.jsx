@@ -13,7 +13,9 @@ import {
   Settings,
   LogOut,
   Menu,
-  UserCog
+  UserCog,
+  BookOpen,
+  FileText
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
@@ -27,62 +29,34 @@ import Announcements from "./Announcements";
 import Discipline from "./Discipline";
 import Boarding from "./Boarding";
 
-const sections = [
-  {
-    name: "Overview",
-    icon: LayoutDashboard,
-    permission: null
-  },
-  {
-    name: "Students",
-    icon: Users,
-    permission: "students.view"
-  },
-  {
-    name: "Finance",
-    icon: Wallet,
-    permission: "finance.view"
-  },
-  {
-    name: "Academics",
-    icon: GraduationCap,
-    permission: "academics.view"
-  },
-  {
-    name: "Attendance",
-    icon: ClipboardCheck,
-    permission: "attendance.view"
-  },
+const staffSections = [
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "Students", icon: Users, permission: "students.view" },
+  { name: "Finance", icon: Wallet, permission: "finance.view" },
+  { name: "Academics", icon: GraduationCap, permission: "academics.view" },
+  { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
   {
     name: "Boarding & Welfare",
     icon: BedDouble,
     permissions: ["boarding.view", "welfare.view"]
   },
-  {
-    name: "Discipline",
-    icon: ShieldAlert,
-    permission: "discipline.view"
-  },
-  {
-    name: "Announcements",
-    icon: Megaphone,
-    permission: "announcements.view"
-  },
-  {
-    name: "Reports",
-    icon: BarChart3,
-    permission: "reports.view"
-  },
+  { name: "Discipline", icon: ShieldAlert, permission: "discipline.view" },
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
+  { name: "Reports", icon: BarChart3, permission: "reports.view" },
   {
     name: "User Management",
     icon: UserCog,
     permissions: ["users.manage", "roles.manage"]
   },
-  {
-    name: "Settings",
-    icon: Settings,
-    permission: "settings.manage"
-  }
+  { name: "Settings", icon: Settings, permission: "settings.manage" }
+];
+
+const studentSections = [
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "My Results", icon: GraduationCap, permission: "reports.view" },
+  { name: "My Report Cards", icon: FileText, permission: "reports.view" },
+  { name: "My Assignments", icon: BookOpen, permission: "assignments.view" },
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" }
 ];
 
 export default function Dashboard() {
@@ -96,11 +70,12 @@ export default function Dashboard() {
   const [active, setActive] = useState("Overview");
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Check whether a user has permission to access a module.
+  const isStudent = role === "student";
+
+  const sections = isStudent ? studentSections : staffSections;
+
   function canSeeSection(section) {
-    if (!section.permission && !section.permissions) {
-      return true;
-    }
+    if (section.name === "Overview") return true;
 
     if (section.permission) {
       return hasPermission(section.permission, "view");
@@ -112,13 +87,11 @@ export default function Dashboard() {
       );
     }
 
-    return false;
+    return true;
   }
 
-  // Only show authorised modules.
   const visibleSections = sections.filter(canSeeSection);
 
-  // Return users to Overview if their active module is no longer permitted.
   useEffect(() => {
     if (!visibleSections.some(section => section.name === active)) {
       setActive("Overview");
@@ -131,6 +104,32 @@ export default function Dashboard() {
   }
 
   function renderModule() {
+    // Students must never open staff management modules.
+    if (isStudent) {
+      switch (active) {
+        case "My Results":
+        case "My Report Cards":
+          return <Reports />;
+
+        case "Announcements":
+          return <Announcements />;
+
+        case "My Assignments":
+          return (
+            <div className="placeholder-card">
+              <BookOpen size={32} />
+              <h2>My Assignments</h2>
+              <p>
+                Your assignments workspace will be connected here.
+              </p>
+            </div>
+          );
+
+        default:
+          return null;
+      }
+    }
+
     switch (active) {
       case "Students":
         return <Students />;
@@ -164,12 +163,9 @@ export default function Dashboard() {
   return (
     <div className="app-shell">
 
-      {/* SIDEBAR */}
-
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
 
         <div className="sidebar-brand">
-
           <div className="small-brand">
             <GraduationCap size={22} />
           </div>
@@ -178,17 +174,14 @@ export default function Dashboard() {
             <strong>ST. PETERS NGONYI</strong>
             <span>School Portal</span>
           </div>
-
         </div>
 
         <div className="nav-caption">
-          WORKSPACE
+          {isStudent ? "STUDENT PORTAL" : "WORKSPACE"}
         </div>
 
         <nav>
-
           {visibleSections.map(item => {
-
             const Icon = item.icon;
 
             return (
@@ -199,36 +192,21 @@ export default function Dashboard() {
                 }`}
                 onClick={() => openModule(item.name)}
               >
-
                 <Icon size={18} />
-
                 <span>{item.name}</span>
-
               </button>
             );
           })}
-
         </nav>
 
-        <button
-          className="logout-button"
-          onClick={signOut}
-        >
-
+        <button className="logout-button" onClick={signOut}>
           <LogOut size={18} />
-
           Sign out
-
         </button>
 
       </aside>
 
-
-      {/* MAIN CONTENT */}
-
       <main className="main-area">
-
-        {/* TOP BAR */}
 
         <header className="topbar">
 
@@ -241,19 +219,16 @@ export default function Dashboard() {
           </button>
 
           <div>
-
             <span className="topbar-school">
               St. Peters Ngonyi Senior Hybrid School
             </span>
 
             <span className="topbar-sub">
-              Management workspace
+              {isStudent ? "Student portal" : "Management workspace"}
             </span>
-
           </div>
 
           <div className="user-chip">
-
             <div className="avatar">
               {(profile?.full_name || "U")
                 .slice(0, 1)
@@ -261,7 +236,6 @@ export default function Dashboard() {
             </div>
 
             <div>
-
               <strong>
                 {profile?.full_name || "Portal user"}
               </strong>
@@ -269,53 +243,42 @@ export default function Dashboard() {
               <span>
                 {(role || "user").replaceAll("_", " ")}
               </span>
-
             </div>
-
           </div>
 
         </header>
-
-
-        {/* PAGE CONTENT */}
 
         <section className="content">
 
           {active === "Overview" ? (
 
             <>
-
               <div className="welcome-row">
-
                 <div>
-
                   <p className="eyebrow">
-                    SCHOOL MANAGEMENT
+                    {isStudent ? "STUDENT PORTAL" : "SCHOOL MANAGEMENT"}
                   </p>
 
-                  <h1>Overview</h1>
+                  <h1>
+                    {isStudent ? "My School Portal" : "Overview"}
+                  </h1>
 
                   <p className="muted">
-                    Welcome to your school workspace.
+                    {isStudent
+                      ? "Access your academic information and school updates."
+                      : "Welcome to your school workspace."}
                   </p>
-
                 </div>
 
                 <span className="role-pill">
                   {(role || "USER").toUpperCase()} ACCESS
                 </span>
-
               </div>
 
-
-              {/* WELCOME CARD */}
-
               <div className="welcome-card">
-
                 <div>
-
                   <span className="card-kicker">
-                    INTEGRATED SCHOOL PLATFORM
+                    {isStudent ? "STUDENT LEARNING SPACE" : "INTEGRATED SCHOOL PLATFORM"}
                   </span>
 
                   <h2>
@@ -324,89 +287,46 @@ export default function Dashboard() {
                   </h2>
 
                   <p>
-                    Your school workspace is ready.
-                    Choose an authorised module below to get started.
+                    {isStudent
+                      ? "Your academic progress, assignments and school announcements are available here."
+                      : "Your school workspace is ready. Choose an authorised module below."}
                   </p>
-
                 </div>
 
                 <div className="welcome-icon">
                   <GraduationCap size={48} />
                 </div>
-
               </div>
 
-
-              {/* MODULE GRID */}
-
               <div className="module-grid">
-
                 {visibleSections
                   .filter(item => item.name !== "Overview")
                   .map(item => {
-
                     const Icon = item.icon;
 
                     return (
-
                       <button
                         className="module-card"
                         key={item.name}
                         onClick={() => openModule(item.name)}
                       >
-
                         <div className="module-icon">
                           <Icon size={21} />
                         </div>
 
                         <strong>{item.name}</strong>
-
-                        <span>
-                          Open module →
-                        </span>
-
+                        <span>Open module →</span>
                       </button>
-
                     );
                   })}
-
               </div>
-
             </>
-
-          ) : active === "User Management" ? (
-
-            <div className="placeholder-card">
-
-              <div className="module-icon">
-                <UserCog size={25} />
-              </div>
-
-              <h2>User Management</h2>
-
-              <p>
-                Manage staff accounts, student accounts,
-                roles, permissions and individual access.
-              </p>
-
-              <span className="coming-soon">
-                MODULE UNDER DEVELOPMENT
-              </span>
-
-            </div>
 
           ) : (
 
-            <>
-
-              {renderModule()}
-
-            </>
+            renderModule()
 
           )}
-
-
-          {/* FOOTER */}
 
           <footer>
             © {new Date().getFullYear()} St. Peters Ngonyi Senior Hybrid School
