@@ -1,0 +1,57 @@
+import { gradeFor } from "./grading";
+
+// Number of subjects every student is ranked on. Edit here if the school changes it.
+export const SUBJECTS_REQUIRED = { "8-4-4": 7, CBC: 7 };
+
+export const curriculumKey = c => String(c || "").toUpperCase().includes("CBC") ? "CBC" : "8-4-4";
+
+// Equal totals share a position (1, 2, 2, 4).
+function setPositions(rows, field) {
+  let pos = 0;
+  rows.forEach((r, i) => {
+    if (i === 0 || r.total !== rows[i - 1].total) pos = i + 1;
+    r[field] = pos;
+  });
+}
+
+// Ranks students on their best N subjects. Anyone with fewer than N marks is listed
+// below the ranked students, without a position.
+export function buildMeritList({ students, subjects, marks, maxMarks, curriculum }) {
+  const required = SUBJECTS_REQUIRED[curriculumKey(curriculum)];
+  const max = Number(maxMarks) || 100;
+  const byStudent = {};
+  marks.forEach(m => {
+    if (m.score === null || m.score === "") return;
+    (byStudent[m.student_id] ||= {})[m.subject_id] = Number(m.score);
+  });
+
+  const rows = students.map(student => {
+    const scores = byStudent[student.id] || {};
+    const taken = subjects.filter(s => scores[s.id] !== undefined)
+      .sort((a, b) => scores[b.id] - scores[a.id]);
+    const counted = taken.slice(0, required);
+    const total = Math.round(counted.reduce((sum, s) => sum + scores[s.id], 0) * 100) / 100;
+    const complete = counted.length === required;
+    const mean = counted.length ? (total / (counted.length * max)) * 100 : null;
+    return {
+      student, scores, total, mean, complete,
+      count: taken.length,
+      dropped: new Set(taken.slice(required).map(s => s.id)),
+      // No overall grade until all required subjects are in.
+      grade: complete ? gradeFor(mean, curriculumKey(curriculum)) : "—",
+      position: null,
+      streamPosition: null
+    };
+  });
+
+  const byName = (a, b) => a.student.full_name.localeCompare(b.student.full_name);
+  const ranked = rows.filter(r => r.complete).sort((a, b) => b.total - a.total || byName(a, b));
+  setPositions(ranked, "position");
+  const streams = {};
+  ranked.forEach(r => (streams[r.student.class_id] ||= []).push(r));
+  Object.values(streams).forEach(list => setPositions(list, "streamPosition"));
+
+  const incomplete = rows.filter(r => !r.complete).sort((a, b) => b.count - a.count || byName(a, b));
+  const usedSubjects = subjects.filter(s => rows.some(r => r.scores[s.id] !== undefined));
+  return { rows: [...ranked, ...incomplete], usedSubjects, required, rankedCount: ranked.length };
+}

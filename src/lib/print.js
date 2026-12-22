@@ -45,15 +45,15 @@ const BASE_CSS = `
 const head = (sub) => `<header><div class="crest">SPN</div><div class="titles"><h1>${esc(SCHOOL_NAME)}</h1><p>${esc(sub)}</p></div></header>`;
 const printedOn = () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-export function buildMarkSheetHTML({ exam, className, curriculum, usedSubjects, rows }) {
+export function buildMarkSheetHTML({ exam, className, curriculum, usedSubjects, rows, title = "Class mark sheet", note = "", streamOf = null }) {
   const subjHead = usedSubjects.map(s => `<th class="c">${esc(s.code || s.name.slice(0, 4))}</th>`).join("");
-  const body = rows.map(r => `<tr><td class="c">${r.position ?? "—"}</td><td>${esc(r.student.admission_number)}</td><td>${esc(r.student.full_name)}</td>
-    ${usedSubjects.map(s => `<td class="c">${r.scores[s.id] === undefined ? "—" : fmt(r.scores[s.id], 2)}</td>`).join("")}
+  const body = rows.map(r => `<tr><td class="c">${r.position ?? "—"}</td><td>${esc(r.student.admission_number)}</td><td>${esc(r.student.full_name)}</td>${streamOf ? `<td>${esc(streamOf(r))}${r.streamPosition ? ` (${r.streamPosition})` : ""}</td>` : ""}
+    ${usedSubjects.map(s => `<td class="c">${r.scores[s.id] === undefined ? "—" : fmt(r.scores[s.id], 2)}${r.dropped?.has(s.id) ? "*" : ""}</td>`).join("")}
     <td class="c"><b>${fmt(r.total, 2)}</b></td><td class="c">${fmt(r.mean)}%</td><td class="c"><b>${esc(r.grade)}</b></td></tr>`).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Mark sheet</title><style>@page{size:A4 landscape;margin:12mm}${BASE_CSS}</style></head><body><section class="page">
-    ${head("Class mark sheet")}
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 landscape;margin:12mm}${BASE_CSS}</style></head><body><section class="page">
+    ${head(title)}
     <div class="band"><div><span>Exam</span><strong>${esc(exam.name)}</strong></div><div><span>Term / Year</span><strong>${esc(exam.term)} · ${esc(exam.year)}</strong></div><div><span>Class</span><strong>${esc(className)}</strong></div><div><span>Marked out of</span><strong>${esc(exam.max_marks)}</strong></div><div><span>Students</span><strong>${rows.length}</strong></div></div>
-    <table><thead><tr><th class="c">Pos</th><th>Adm no.</th><th>Student name</th>${subjHead}<th class="c">Total</th><th class="c">Mean</th><th class="c">Grade</th></tr></thead><tbody>${body}</tbody></table>
+    <table><thead><tr><th class="c">Pos</th><th>Adm no.</th><th>Student name</th>${streamOf ? "<th>Stream (pos)</th>" : ""}${subjHead}<th class="c">Total</th><th class="c">Mean</th><th class="c">Grade</th></tr></thead><tbody>${body}</tbody></table>${note ? `<p class="remark">${esc(note)}</p>` : ""}
     <footer><span>Printed on ${printedOn()}</span><span>${esc(SCHOOL_NAME)}</span></footer></section></body></html>`;
 }
 
