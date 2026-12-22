@@ -3,6 +3,10 @@
 const SCALE_844 = [[80, "A"], [75, "A-"], [70, "B+"], [65, "B"], [60, "B-"], [55, "C+"], [50, "C"], [45, "C-"], [40, "D+"], [35, "D"], [30, "D-"], [0, "E"]];
 const SCALE_CBC = [[90, "EE1"], [75, "EE2"], [58, "ME1"], [41, "ME2"], [31, "AE1"], [21, "AE2"], [11, "BE1"], [0, "BE2"]];
 
+// Grades from best to lowest. Points run from the number of grades down to 1.
+export const gradesFor = curriculum =>
+  (String(curriculum || "").toUpperCase() === "CBC" ? SCALE_CBC : SCALE_844).map(([, g]) => g);
+
 export function gradeFor(percent, curriculum) {
   if (percent === null || percent === undefined || Number.isNaN(percent)) return "—";
   const scale = String(curriculum || "").toUpperCase() === "CBC" ? SCALE_CBC : SCALE_844;

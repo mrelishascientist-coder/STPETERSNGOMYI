@@ -5,6 +5,17 @@ export const SUBJECTS_REQUIRED = { "8-4-4": 7, CBC: 7 };
 
 export const curriculumKey = c => String(c || "").toUpperCase().includes("CBC") ? "CBC" : "8-4-4";
 
+// Each stream on its own, plus "all streams" where a form or grade has more than one.
+export function classGroups(classes) {
+  const levels = {};
+  classes.forEach(c => (levels[`${c.class_name}|${curriculumKey(c.curriculum)}`] ||= []).push(c));
+  const combined = Object.entries(levels).filter(([, list]) => list.length > 1).map(([id, list]) => ({
+    id, label: `${list[0].class_name} (all streams)`, classes: list, combined: true
+  }));
+  const single = classes.map(c => ({ id: c.id, label: `${c.class_name} ${c.stream || ""}`.trim(), classes: [c], combined: false }));
+  return [...combined, ...single];
+}
+
 // Equal totals share a position (1, 2, 2, 4).
 function setPositions(rows, field) {
   let pos = 0;
