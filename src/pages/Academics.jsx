@@ -9,6 +9,7 @@ import {
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
 import ReportCards from "./ReportCards";
+import MeritList from "./MeritList";
 import ClassMarksImport from "./ClassMarksImport";
 import { fetchAll } from "../lib/fetchAll";
 import { CatsManager, StudentCats, Transcript } from "./AcademicExtras";
@@ -24,6 +25,7 @@ const tabs = [
   { id: "timetable", label: "Timetables", icon: Clock },
   { id: "exams", label: "Examinations", icon: ClipboardList },
   { id: "marks", label: "Marks Entry", icon: BarChart3 },
+  { id: "merit", label: "Merit List", icon: BarChart3 },
   { id: "cats", label: "CATs", icon: ClipboardList },
   { id: "transcripts", label: "Transcripts", icon: GraduationCap },
   { id: "reports", label: "Report Cards", icon: FileText }
@@ -1436,6 +1438,7 @@ export default function Academics() {
         ? <StudentResults student={data.students[0]} exams={data.exams} subjects={data.subjects} marks={data.marks} />
         : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
 
+      {activeTab === "merit" && canEdit && <MeritList data={data} />}
       {activeTab === "cats" && (isStudent ? <StudentCats data={data} /> : <CatsManager data={data} isAdmin={isAdmin} notify={notify} reload={loadData} />)}
       {activeTab === "transcripts" && <Transcript data={data} isStudent={isStudent} />}
 
