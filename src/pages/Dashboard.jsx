@@ -1,4 +1,3 @@
-```jsx
 import { useState } from "react";
 
 import {
@@ -237,19 +236,4 @@ export default function Dashboard() {
 
             <div className="user-details">
               <strong>{profile?.full_name || "User"}</strong>
-              <span>{role || "Member"}</span>
-            </div>
-          </div>
-
-          <button className="dashboard-signout" onClick={signOut}>
-            <LogOut size={18} />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </aside>
-
-      <main className="dashboard-main">
-        <header className="dashboard-topbar">
-          <div>
-            <span className="topbar-label">
-              {isStudent ? "ST
+              <span>{role || "Member
