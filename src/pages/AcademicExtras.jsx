@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { Plus, Save, Printer, Trash2 } from "lucide-react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
@@ -169,103 +169,660 @@ export function StudentCats({ data }) {
     </section>
   );
 }
-
-// ---------- Transcript: staff pick a student; a student only ever gets their own ----------
+// ---------- Examination-specific transcript release system ----------
 export function Transcript({ data, isStudent }) {
-  const [pickedId, setPickedId] = useState("");
-  const student = isStudent ? data.students[0] : data.students.find(s => s.id === pickedId);
-  const years = [...new Set([...data.exams.map(e => e.year), ...data.cats.map(c => c.year)])].sort((a, b) => b - a);
-  const [yearPick, setYearPick] = useState("");
-  const year = Number(yearPick || years[0]);
-
-  const build = student => {
-    const bySubject = {};
-    const slot = id => (bySubject[id] ||= { cats: [], exams: [] });
-    data.cat_marks.filter(m => m.student_id === student.id).forEach(m => {
-      const c = data.cats.find(x => x.id === m.cat_id);
-      if (c && c.year === year) slot(c.subject_id).cats.push(pct(m.score, c.max_marks));
-    });
-    data.marks.filter(m => m.student_id === student.id).forEach(m => {
-      const e = data.exams.find(x => x.id === m.exam_id);
-      if (e && e.year === year) slot(m.subject_id).exams.push(pct(m.score, e.max_marks));
-    });
-    const curriculum = curriculumOf(data, student.class_id);
-    const rows = Object.entries(bySubject).map(([id, v]) => {
-      const cat = mean(v.cats), exam = mean(v.exams);
-      const overall = cat !== null && exam !== null ? cat * CAT_WEIGHT + exam * (1 - CAT_WEIGHT) : cat ?? exam;
-      return { name: subjectName(data, id), cat, exam, overall, grade: gradeFor(overall, curriculum) };
-    }).sort((a, b) => a.name.localeCompare(b.name));
-    const overall = mean(rows.map(r => r.overall).filter(v => v !== null));
-    return { rows, overall, grade: gradeFor(overall, curriculum) };
-  };
-
-  const result = student && year ? build(student) : null;
-  const className = student ? data.classes.find(c => c.id === student.class_id) : null;
-
-  const sheetFor = s => {
-    const cls = data.classes.find(c => c.id === s.class_id);
-    return { ...build(s), student: s, year, weight: CAT_WEIGHT, official: !isStudent,
-      className: cls ? `${cls.class_name} ${cls.stream || ""}`.trim() : "", curriculum: cls?.curriculum };
-  };
   const auth = useAuth();
-  const [preparedBy, setPreparedBy] = useState(null);
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
-  const officer = preparedBy ?? auth?.profile?.full_name ?? "";
 
-  // Each copy is recorded first, which gives it a reference and QR code.
-  // The database only lets students record unofficial copies of their own.
+  const [releases, setReleases] = useState([]);
+  const [loadingReleases, setLoadingReleases] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+
+  const [examId, setExamId] = useState("");
+  const [classId, setClassId] = useState("");
+  const [studentId, setStudentId] = useState("");
+
+  const [studentRows, setStudentRows] = useState([]);
+  const [studentLoading, setStudentLoading] = useState(false);
+
+  const [preparedBy, setPreparedBy] = useState(
+    auth?.profile?.full_name || ""
+  );
+
+  const officer = preparedBy || auth?.profile?.full_name || "";
+
+  const selectedExam = data.exams.find(e => e.id === examId);
+  const selectedClass = data.classes.find(c => c.id === classId);
+
+  const selectedRelease = releases.find(
+    r => r.exam_id === examId && r.class_id === classId
+  );
+
+  const isReleased = Boolean(selectedRelease?.is_released);
+
+  const className = c =>
+    c ? `${c.class_name} ${c.stream || ""}`.trim() : "";
+
   const newRef = () => {
     const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
-    return `SPN-${stamp}-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+    return `SPN-${stamp}-${crypto.randomUUID()
+      .replace(/-/g, "")
+      .slice(0, 10)
+      .toUpperCase()}`;
   };
-  const printAll = async sheets => {
+
+  // Load release records.
+  async function loadReleases() {
+    setLoadingReleases(true);
+
+    const { data: rows, error } = await supabase
+      .from("transcript_releases")
+      .select("*")
+      .eq("school_id", SCHOOL_ID);
+
+    if (error) {
+      setStatus(`Could not load transcript releases: ${error.message}`);
+    } else {
+      setReleases(rows || []);
+    }
+
+    setLoadingReleases(false);
+  }
+
+  useEffect(() => {
+    loadReleases();
+  }, []);
+
+  // Students only see released examinations belonging to their class.
+  const studentReleases = releases.filter(r => r.is_released);
+
+  const availableStudentExams = studentReleases
+    .map(r => data.exams.find(e => e.id === r.exam_id))
+    .filter(Boolean);
+
+  // Staff select an examination and class independently.
+  async function changeRelease(release) {
+    if (!examId || !classId) {
+      setStatus("Select an examination and class first.");
+      return;
+    }
+
+    const action = release ? "release" : "revoke";
+
+    const confirmed = window.confirm(
+      release
+        ? `Release transcripts for ${selectedExam?.name} — ${className(selectedClass)}? Students in this class will be able to access their transcripts.`
+        : `Revoke transcripts for ${selectedExam?.name} — ${className(selectedClass)}? Students will immediately lose access.`
+    );
+
+    if (!confirmed) return;
+
     setBusy(true);
-    setStatus("Preparing...");
-    const rows = sheets.map(t => ({
-      ref: newRef(), school_id: SCHOOL_ID, student_id: t.student.id,
-      admission_number: t.student.admission_number, student_name: t.student.full_name,
-      academic_year: year, overall: t.overall === null ? null : Number(t.overall.toFixed(1)),
-      grade: t.grade, official: !isStudent
-    }));
-    const { error } = await supabase.from("transcript_issues").insert(rows);
-    setStatus(error ? `Printed without a QR code: ${error.message}` : "");
+    setStatus("");
+
+    const payload = {
+      school_id: SCHOOL_ID,
+      exam_id: examId,
+      class_id: classId,
+      is_released: release,
+      released_by: release ? auth?.user?.id || auth?.session?.user?.id : selectedRelease?.released_by || null,
+      released_at: release ? new Date().toISOString() : selectedRelease?.released_at || null
+    };
+
+    const { error } = await supabase
+      .from("transcript_releases")
+      .upsert(payload, {
+        onConflict: "school_id,exam_id,class_id"
+      });
+
     setBusy(false);
-    printTranscripts(sheets.map((t, i) => ({ ...t, ref: error ? null : rows[i].ref, preparedBy: isStudent ? "" : officer })));
+
+    if (error) {
+      setStatus(`Permission or database error: ${error.message}`);
+      return;
+    }
+
+    setStatus(
+      release
+        ? "Transcripts successfully released for this class."
+        : "Transcript access has been revoked for this class."
+    );
+
+    setStudentRows([]);
+    await loadReleases();
+  }
+
+  // Students retrieve transcript data ONLY through the protected database function.
+  async function loadStudentTranscript(id) {
+    if (!id) {
+      setStudentRows([]);
+      return;
+    }
+
+    setStudentLoading(true);
+    setStatus("");
+
+    const { data: rows, error } = await supabase.rpc(
+      "get_my_released_transcript",
+      { p_exam_id: id }
+    );
+
+    setStudentLoading(false);
+
+    if (error) {
+      setStudentRows([]);
+      setStatus(error.message);
+      return;
+    }
+
+    setStudentRows(rows || []);
+  }
+
+  function selectStudentExam(id) {
+    setExamId(id);
+    loadStudentTranscript(id);
+  }
+
+  // Build a staff transcript for one examination only.
+  function buildStaffTranscript(student) {
+    if (!student || !selectedExam) return null;
+
+    const examMarks = data.marks.filter(
+      m => m.student_id === student.id && m.exam_id === selectedExam.id
+    );
+
+    const rows = examMarks.map(mark => {
+      const subject = data.subjects.find(
+        s => s.id === mark.subject_id
+      );
+
+      const catMarks = data.cat_marks
+        .filter(cm => cm.student_id === student.id)
+        .map(cm => {
+          const cat = data.cats.find(c => c.id === cm.cat_id);
+
+          if (
+            !cat ||
+            cat.class_id !== student.class_id ||
+            cat.subject_id !== mark.subject_id ||
+            cat.year !== selectedExam.year ||
+            cat.term !== selectedExam.term
+          ) return null;
+
+          return pct(cm.score, cat.max_marks);
+        })
+        .filter(v => v !== null);
+
+      const cat = mean(catMarks);
+      const exam = pct(mark.score, selectedExam.max_marks);
+
+      const overall =
+        cat !== null && exam !== null
+          ? cat * CAT_WEIGHT + exam * (1 - CAT_WEIGHT)
+          : exam;
+
+      return {
+        name: subject?.name || "Subject",
+        cat,
+        exam,
+        overall,
+        grade: gradeFor(
+          overall,
+          curriculumOf(data, student.class_id)
+        )
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+
+    const overall = mean(
+      rows.map(r => r.overall).filter(v => v !== null)
+    );
+
+    return {
+      rows,
+      overall,
+      grade: gradeFor(
+        overall,
+        curriculumOf(data, student.class_id)
+      )
+    };
+  }
+
+  const staffStudent = data.students.find(s => s.id === studentId);
+
+  const staffResult =
+    !isStudent && isReleased && staffStudent
+      ? buildStaffTranscript(staffStudent)
+      : null;
+
+  const studentResult = isStudent
+    ? {
+        rows: studentRows.map(r => {
+          const overall =
+            r.cat_percent !== null && r.cat_percent !== undefined &&
+            r.exam_percent !== null && r.exam_percent !== undefined
+              ? r.cat_percent * CAT_WEIGHT +
+                r.exam_percent * (1 - CAT_WEIGHT)
+              : r.exam_percent ?? r.cat_percent;
+
+          return {
+            name: r.subject_name,
+            cat: r.cat_percent,
+            exam: r.exam_percent,
+            overall,
+            grade: gradeFor(
+              overall,
+              curriculumOf(data, r.class_id)
+            )
+          };
+        }),
+        overall: null,
+        grade: ""
+      }
+    : null;
+
+  const activeResult = isStudent ? studentResult : staffResult;
+
+  const calculatedOverall = activeResult
+    ? mean(activeResult.rows.map(r => r.overall).filter(v => v !== null))
+    : null;
+
+  const calculatedGrade = activeResult
+    ? gradeFor(
+        calculatedOverall,
+        curriculumOf(
+          data,
+          isStudent ? data.students[0]?.class_id : staffStudent?.class_id
+        )
+      )
+    : "";
+
+  function makeSheet(student, result) {
+    const cls = data.classes.find(c => c.id === student.class_id);
+
+    return {
+      ...result,
+      student,
+      year: selectedExam.year,
+      weight: CAT_WEIGHT,
+      official: !isStudent,
+      className: className(cls),
+      curriculum: cls?.curriculum,
+      examName: selectedExam.name
+    };
+  }
+
+  async function printSheets(sheets) {
+    if (!sheets.length || !selectedExam) return;
+
+    setBusy(true);
+    setStatus("Preparing transcripts...");
+
+    const rows = sheets.map(t => ({
+      ref: newRef(),
+      school_id: SCHOOL_ID,
+      student_id: t.student.id,
+      admission_number: t.student.admission_number,
+      student_name: t.student.full_name,
+      academic_year: selectedExam.year,
+      overall: t.overall === null
+        ? null
+        : Number(t.overall.toFixed(1)),
+      grade: t.grade,
+      official: !isStudent
+    }));
+
+    const { error } = await supabase
+      .from("transcript_issues")
+      .insert(rows);
+
+    setBusy(false);
+
+    if (error) {
+      setStatus(`Could not record transcript issue: ${error.message}`);
+      return;
+    }
+
+    setStatus("Transcript records created successfully.");
+
+    printTranscripts(
+      sheets.map((sheet, index) => ({
+        ...sheet,
+        ref: rows[index].ref,
+        preparedBy: isStudent ? "" : officer
+      }))
+    );
+  }
+
+  const printOne = () => {
+    if (!activeResult || !activeResult.rows.length) return;
+
+    const student = isStudent
+      ? data.students[0]
+      : staffStudent;
+
+    if (!student) return;
+
+    const result = {
+      ...activeResult,
+      overall: isStudent
+        ? calculatedOverall
+        : activeResult.overall,
+      grade: isStudent
+        ? calculatedGrade
+        : activeResult.grade
+    };
+
+    printSheets([makeSheet(student, result)]);
   };
-  const print = () => printAll([sheetFor(student)]);
 
-  const [classPick, setClassPick] = useState("");
-  const classSheets = classPick && year
-    ? data.students.filter(s => s.class_id === classPick && s.status !== "inactive").map(sheetFor).filter(t => t.rows.length)
-    : [];
+  // Students: released transcripts only.
+  if (isStudent) {
+    const student = data.students[0];
 
+    return (
+      <section className={panel}>
+        <div>
+          <h2 className="text-lg font-bold">My Transcripts</h2>
+          <p className="text-sm text-slate-500">
+            Official examination transcripts become available here
+            after the Office of Academics releases them.
+          </p>
+        </div>
+
+        {loadingReleases ? (
+          <p className="text-sm text-slate-500">
+            Checking transcript availability...
+          </p>
+        ) : availableStudentExams.length === 0 ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="font-semibold text-amber-800">
+              No transcripts released yet.
+            </p>
+            <p className="mt-1 text-sm text-amber-700">
+              The Office of Academics has not released a transcript
+              for your class.
+            </p>
+          </div>
+        ) : (
+          <>
+            <Label text="Select examination">
+              <select
+                className={field}
+                value={examId}
+                onChange={e => selectStudentExam(e.target.value)}
+              >
+                <option value="">Choose examination</option>
+                {availableStudentExams.map(e => (
+                  <option key={e.id} value={e.id}>
+                    {e.name} — {e.term} {e.year}
+                  </option>
+                ))}
+              </select>
+            </Label>
+
+            {studentLoading && (
+              <p className="text-sm text-slate-500">
+                Loading your secure transcript...
+              </p>
+            )}
+
+            {status && (
+              <p role="status" className="text-sm font-semibold text-red-600">
+                {status}
+              </p>
+            )}
+
+            {examId && !studentLoading && studentRows.length > 0 && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        {["Subject", "CAT %", "Exam %", "Overall %", "Grade"].map(h => (
+                          <th key={h} className={th}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {studentResult.rows.map(r => (
+                        <tr key={r.name} className="border-t">
+                          <td className="p-3 font-semibold">{r.name}</td>
+                          <td className="p-3">{show(r.cat)}</td>
+                          <td className="p-3">{show(r.exam)}</td>
+                          <td className="p-3 font-bold">{show(r.overall)}</td>
+                          <td className="p-3 font-bold">{r.grade}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="text-xs text-slate-500">
+                  This is your personal transcript. Your account cannot
+                  retrieve another student's transcript.
+                </p>
+
+                <button
+                  className={primary}
+                  disabled={busy || !studentResult.rows.length}
+                  onClick={printOne}
+                >
+                  <Printer size={16} /> Print / save PDF
+                </button>
+              </>
+            )}
+
+            {examId && !studentLoading && studentRows.length === 0 && !status && (
+              <p className="text-sm text-slate-500">
+                No examination marks are available for this transcript yet.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  // Staff: release management and official transcript printing.
   return (
-    <section className={panel}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-lg font-bold">{isStudent ? "Provisional transcript" : "Official academic transcript"}</h2><p className="text-sm text-slate-500">{isStudent ? "Not an official document. Ask the Academic Office for a signed and stamped transcript." : "Office of Academics. Print it, sign it and stamp it before giving it to the student."}</p></div>
-        <button className={primary} disabled={busy || !result?.rows.length} onClick={print}><Printer size={16} /> Print / save PDF</button>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {!isStudent && <Label text="Student"><select className={field} value={pickedId} onChange={e => setPickedId(e.target.value)}>
-          <option value="">Select student</option>{data.students.map(s => <option key={s.id} value={s.id}>{s.admission_number}: {s.full_name}</option>)}</select></Label>}
-        <Label text="Academic year"><select className={field} value={year || ""} onChange={e => setYearPick(e.target.value)}>
-          {years.length === 0 && <option value="">No records</option>}{years.map(y => <option key={y}>{y}</option>)}</select></Label>
-      </div>
-      {status && <p role="status" className="text-sm font-semibold">{status}</p>}
-      {!isStudent && <div className="flex flex-wrap items-end gap-3">
-        <Label text="Prepared by / Designation"><input className={field} value={officer} onChange={e => setPreparedBy(e.target.value)} /></Label>
-        <Label text="Or a whole class"><select className={field} value={classPick} onChange={e => setClassPick(e.target.value)}>
-          <option value="">Select class</option>{data.classes.map(c => <option key={c.id} value={c.id}>{c.class_name} {c.stream}</option>)}</select></Label>
-        <button className={primary} disabled={busy || !classSheets.length} onClick={() => printAll(classSheets)}><Printer size={16} /> Print class ({classSheets.length})</button>
-      </div>}
-      {!student ? <p className="text-sm text-slate-500">Choose a student to see the transcript.</p>
-        : !result?.rows.length ? <p className="text-sm text-slate-500">No CAT or examination marks for {year}.</p> : <>
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{["Subject", "CAT %", "Exam %", "Overall %", "Grade"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
-          <tbody>{result.rows.map(r => <tr key={r.name} className="border-t"><td className="p-3 font-semibold">{r.name}</td><td className="p-3">{show(r.cat)}</td>
-            <td className="p-3">{show(r.exam)}</td><td className="p-3 font-bold">{show(r.overall)}</td><td className="p-3 font-bold">{r.grade}</td></tr>)}</tbody></table></div>
-        <p className="text-sm font-semibold">Overall: {show(result.overall)}% (grade {result.grade})</p></>}
-    </section>
+    <div className="space-y-5">
+      <section className={panel}>
+        <div>
+          <h2 className="text-lg font-bold">Transcript Release Control</h2>
+          <p className="text-sm text-slate-500">
+            Manage transcript availability separately for each examination
+            and class.
+          </p>
+        </div>
+
+        {loadingReleases ? (
+          <p className="text-sm text-slate-500">Loading releases...</p>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Label text="Examination">
+                <select
+                  className={field}
+                  value={examId}
+                  onChange={e => {
+                    setExamId(e.target.value);
+                    setStudentId("");
+                    setStatus("");
+                  }}
+                >
+                  <option value="">Select examination</option>
+                  {data.exams.map(e => (
+                    <option key={e.id} value={e.id}>
+                      {e.name} — {e.term} {e.year}
+                    </option>
+                  ))}
+                </select>
+              </Label>
+
+              <Label text="Class">
+                <select
+                  className={field}
+                  value={classId}
+                  onChange={e => {
+                    setClassId(e.target.value);
+                    setStudentId("");
+                    setStatus("");
+                  }}
+                >
+                  <option value="">Select class</option>
+                  {data.classes.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {className(c)}
+                    </option>
+                  ))}
+                </select>
+              </Label>
+            </div>
+
+            {examId && classId && (
+              <div className={`rounded-xl border p-4 ${
+                isReleased
+                  ? "border-green-200 bg-green-50"
+                  : "border-amber-200 bg-amber-50"
+              }`}>
+                <p className={`font-bold ${
+                  isReleased ? "text-green-800" : "text-amber-800"
+                }`}>
+                  {isReleased
+                    ? "TRANSCRIPTS RELEASED"
+                    : "TRANSCRIPTS NOT RELEASED"}
+                </p>
+
+                <p className="mt-1 text-sm text-slate-600">
+                  {selectedExam?.name} — {className(selectedClass)}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <button
+                    className={primary}
+                    disabled={busy || isReleased}
+                    onClick={() => changeRelease(true)}
+                  >
+                    Release transcripts
+                  </button>
+
+                  <button
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    disabled={busy || !isReleased}
+                    onClick={() => changeRelease(false)}
+                  >
+                    Revoke release
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {status && (
+          <p role="status" className="text-sm font-semibold">
+            {status}
+          </p>
+        )}
+      </section>
+
+      <section className={panel}>
+        <div>
+          <h2 className="text-lg font-bold">Official Academic Transcripts</h2>
+          <p className="text-sm text-slate-500">
+            Only released examination/class combinations can be printed
+            as official transcripts.
+          </p>
+        </div>
+
+        {!examId || !classId ? (
+          <p className="text-sm text-slate-500">
+            Select an examination and class above.
+          </p>
+        ) : !isReleased ? (
+          <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
+            Release this examination for the selected class before
+            printing official transcripts.
+          </p>
+        ) : (
+          <>
+            <Label text="Prepared by / Designation">
+              <input
+                className={field}
+                value={officer}
+                onChange={e => setPreparedBy(e.target.value)}
+              />
+            </Label>
+
+            <Label text="Select student">
+              <select
+                className={field}
+                value={studentId}
+                onChange={e => setStudentId(e.target.value)}
+              >
+                <option value="">Select student</option>
+                {data.students
+                  .filter(s =>
+                    s.class_id === classId &&
+                    s.status !== "inactive"
+                  )
+                  .map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.admission_number}: {s.full_name}
+                    </option>
+                  ))}
+              </select>
+            </Label>
+
+            {staffResult && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        {["Subject", "CAT %", "Exam %", "Overall %", "Grade"].map(h => (
+                          <th key={h} className={th}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staffResult.rows.map(r => (
+                        <tr key={r.name} className="border-t">
+                          <td className="p-3 font-semibold">{r.name}</td>
+                          <td className="p-3">{show(r.cat)}</td>
+                          <td className="p-3">{show(r.exam)}</td>
+                          <td className="p-3 font-bold">{show(r.overall)}</td>
+                          <td className="p-3 font-bold">{r.grade}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="text-sm font-semibold">
+                  Overall: {show(staffResult.overall)}%
+                  {" "} (Grade {staffResult.grade})
+                </p>
+
+                <button
+                  className={primary}
+                  disabled={busy || !staffResult.rows.length}
+                  onClick={printOne}
+                >
+                  <Printer size={16} /> Print official transcript
+                </button>
+              </>
+            )}
+
+            {studentId && !staffResult?.rows.length && (
+              <p className="text-sm text-slate-500">
+                No examination marks found for this student.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </div>
   );
 }
+
