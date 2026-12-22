@@ -10,6 +10,7 @@ import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
 import ReportCards from "./ReportCards";
 import MeritList from "./MeritList";
+import SubjectAnalysis from "./SubjectAnalysis";
 import ClassMarksImport from "./ClassMarksImport";
 import { fetchAll } from "../lib/fetchAll";
 import { CatsManager, StudentCats, Transcript } from "./AcademicExtras";
@@ -26,6 +27,7 @@ const tabs = [
   { id: "exams", label: "Examinations", icon: ClipboardList },
   { id: "marks", label: "Marks Entry", icon: BarChart3 },
   { id: "merit", label: "Merit List", icon: BarChart3 },
+  { id: "analysis", label: "Subject Analysis", icon: BarChart3 },
   { id: "cats", label: "CATs", icon: ClipboardList },
   { id: "transcripts", label: "Transcripts", icon: GraduationCap },
   { id: "reports", label: "Report Cards", icon: FileText }
@@ -284,7 +286,7 @@ export default function Academics() {
           ["years", table("academic_years", "year_name", false)],
           ["terms", supabase.from("academic_terms").select("*").eq("school_id", SCHOOL_ID)],
           ["cats", table("cats", "created_at", false)],
-          ["cat_marks", supabase.from("cat_marks").select("*").eq("school_id", SCHOOL_ID)],
+          ["cat_marks", fetchAll(() => supabase.from("cat_marks").select("*").eq("school_id", SCHOOL_ID))],
           ["assignments", supabase.from("teacher_assignments").select("*").eq("school_id", SCHOOL_ID)],
           ["timetable", supabase.from("academic_timetables").select("*").eq("school_id", SCHOOL_ID)]
         ];
@@ -1439,6 +1441,7 @@ export default function Academics() {
         : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
 
       {activeTab === "merit" && canEdit && <MeritList data={data} />}
+      {activeTab === "analysis" && canEdit && <SubjectAnalysis data={data} />}
       {activeTab === "cats" && (isStudent ? <StudentCats data={data} /> : <CatsManager data={data} isAdmin={isAdmin} notify={notify} reload={loadData} />)}
       {activeTab === "transcripts" && <Transcript data={data} isStudent={isStudent} />}
 

@@ -243,7 +243,7 @@ export function Transcript({ data, isStudent }) {
   return (
     <section className={panel}>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-lg font-bold">Academic transcript</h2><p className="text-sm text-slate-500">Office of Academics. Print it or save it as a PDF.</p></div>
+        <div><h2 className="text-lg font-bold">{isStudent ? "Provisional transcript" : "Official academic transcript"}</h2><p className="text-sm text-slate-500">{isStudent ? "Not an official document. Ask the Academic Office for a signed and stamped transcript." : "Office of Academics. Print it, sign it and stamp it before giving it to the student."}</p></div>
         <button className={primary} disabled={busy || !result?.rows.length} onClick={print}><Printer size={16} /> Print / save PDF</button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

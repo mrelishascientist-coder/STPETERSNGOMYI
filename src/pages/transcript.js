@@ -57,12 +57,12 @@ function qrSvg(text) {
 const f = v => (v === null || v === undefined ? "—" : v.toFixed(1));
 
 function sheet({ student, className, curriculum, year, rows, overall, grade, weight, official, ref, preparedBy }) {
-  return `<div class="sheet"><div class="inner"><div class="wm">${official ? "OFFICIAL" : "STUDENT COPY"}</div><div class="content">
+  return `<div class="sheet"><div class="inner"><div class="wm">${official ? "OFFICIAL" : "PROVISIONAL"}</div><div class="content">
 <div class="cute"></div>
 <header><div class="crest">SPN</div><div class="office">Office of Academics</div><h1>${esc(SCHOOL_NAME)}</h1></header>
 <div class="rule">&#10022;</div>
 <h2>Student Academic Transcript</h2>
-<span class="badge ${official ? "official" : "copy"}">${official ? "Official school document &middot; Official record" : "Student copy - not an official document"}</span>
+<span class="badge ${official ? "official" : "copy"}">${official ? "Official school document &middot; Official record" : "Provisional transcript - not an official document"}</span>
 <div class="info">
 <div><span>Student name</span><b>${esc(student.full_name)}</b></div><div><span>Admission number</span><b>${esc(student.admission_number)}</b></div>
 <div><span>Class</span><b>${esc(className)}</b></div><div><span>Academic year</span><b>${esc(year)}</b></div>
@@ -76,10 +76,10 @@ ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${f(r.cat)}</td><td>${f(r.exam)}
 <p class="key">Overall mark = CATs ${Math.round(weight * 100)}% + examinations ${100 - Math.round(weight * 100)}%. Where a subject has only one of the two, that mark is used.</p>
 <div class="bottom">
 <div class="qr">${ref ? `${qrSvg(`${window.location.origin}/?verify=${encodeURIComponent(ref)}`)}Scan to verify<br><b>${esc(ref)}</b>` : ""}</div>
-<div class="stamp">Official<br>school stamp</div>
+<div>${official ? `<div class="stamp">Official<br>school stamp</div>` : ""}</div>
 <div class="sigs"><div>${preparedBy ? `<b class="by">${esc(preparedBy)}</b>` : ""}Prepared by / Designation</div><div>Head of Department &middot; Signature</div><div>Principal</div></div>
 </div>
-<footer>${official ? "Valid only with the official school stamp and signatures." : "This copy has no legal standing. Request an official transcript from the Academic Office."}<br>This document is generated from the school's electronic records. Verify the information with the relevant school office.${ref ? `<br>Document reference: ${esc(ref)}` : ""}</footer>
+<footer>${official ? "Valid only with the official school stamp and signatures." : "Provisional copy, subject to confirmation. Request an official transcript from the Academic Office."}<br>This document is generated from the school's electronic records. Verify the information with the relevant school office.${ref ? `<br>Document reference: ${esc(ref)}` : ""}</footer>
 </div></div></div>`;
 }
 

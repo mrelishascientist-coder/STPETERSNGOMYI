@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Printer, Download } from "lucide-react";
-import { buildMeritList, curriculumKey } from "../lib/merit";
+import { buildMeritList, classGroups, curriculumKey } from "../lib/merit";
 import { buildMarkSheetHTML, printHTML } from "../lib/print";
 import { downloadCSV } from "../lib/csv";
 
@@ -10,22 +10,12 @@ const cell = v => {
   const s = String(v ?? "");
   return `"${(/^[=+@\t\r]|^-(?!\d)/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"`;
 };
-const classLabel = c => `${c.class_name} ${c.stream || ""}`.trim();
 
 export default function MeritList({ data }) {
   const [choice, setChoice] = useState("");
   const [examId, setExamId] = useState("");
 
-  // Each stream on its own, plus "all streams" where a form or grade has more than one.
-  const groups = useMemo(() => {
-    const levels = {};
-    data.classes.forEach(c => (levels[`${c.class_name}|${curriculumKey(c.curriculum)}`] ||= []).push(c));
-    const combined = Object.entries(levels).filter(([, list]) => list.length > 1).map(([key, list]) => ({
-      id: key, label: `${list[0].class_name} (all streams)`, classes: list, combined: true
-    }));
-    const single = data.classes.map(c => ({ id: c.id, label: classLabel(c), classes: [c], combined: false }));
-    return [...combined, ...single];
-  }, [data.classes]);
+  const groups = useMemo(() => classGroups(data.classes), [data.classes]);
 
   const group = groups.find(g => g.id === choice);
   const exam = data.exams.find(e => e.id === examId);

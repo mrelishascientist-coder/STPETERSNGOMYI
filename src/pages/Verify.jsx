@@ -24,7 +24,7 @@ export default function Verify({ code }) {
         {state.error && <p role="alert">The record could not be checked right now. Please try again.</p>}
         {!state.loading && !state.error && !r && <p role="alert"><strong>Not found.</strong> This reference is not in the school records. Treat the document as invalid.</p>}
         {r && <>
-          <p><strong>{r.official ? "Official transcript confirmed." : "Student copy only. This is not an official document."}</strong></p>
+          <p><strong>{r.official ? "Official transcript confirmed." : "Provisional copy only. This is not an official document."}</strong></p>
           <p>Student: {r.student_name}<br />Admission number: {r.admission_number}<br />Academic year: {r.academic_year}<br />
             Overall: {r.overall ?? "—"}% (grade {r.grade})<br />Issued: {new Date(r.issued_at).toLocaleDateString("en-GB", { dateStyle: "long" })}</p>
           <p className="muted">Compare these details with the printed document.</p>
