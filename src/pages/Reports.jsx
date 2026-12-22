@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
+import { useAuth } from "../auth/AuthContext";
 
 const SCHOOL_NAME = "St. Peters Ngonyi Senior Hybrid School";
 
@@ -263,7 +264,7 @@ function DataTable({ columns, rows, emptyMessage = "No records found." }) {
   );
 }
 
-export default function Reports() {
+function DocumentCentre() {
   const [office, setOffice] = useState("academics");
   const [reportType, setReportType] = useState("academic-performance");
 
@@ -1925,4 +1926,16 @@ export default function Reports() {
       )}
     </div>
   );
+}
+
+
+// Students must never reach the school-wide Document Centre. They get their own
+// report card in Academics and their own account in Finance.
+export default function Reports() {
+  const { role } = useAuth();
+  if (!role || role === "student") {
+    return <div className="placeholder-card"><h2>Not available</h2>
+      <p>Your report card is under Academics. Your account is under Finance.</p></div>;
+  }
+  return <DocumentCentre />;
 }
