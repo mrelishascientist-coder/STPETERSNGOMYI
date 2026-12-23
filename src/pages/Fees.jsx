@@ -536,6 +536,7 @@ export default function Fees() {
       student_category: "new",
     });
 
+    setError("");
     setShowAssignModal(true);
   }
 
@@ -1911,6 +1912,12 @@ export default function Fees() {
                     One-off charges are excluded for continuing students.
                   </p>
                 </div>
+              )}
+
+              {error && (
+                <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
+                  {error}
+                </p>
               )}
 
               <div className="flex justify-end gap-2 border-t pt-4">
