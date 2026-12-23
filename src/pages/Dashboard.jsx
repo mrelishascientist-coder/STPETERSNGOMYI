@@ -1,741 +1,348 @@
+import { useState, useEffect } from "react";
 
-import { useEffect, useState } from "react";
 import {
-LayoutDashboard,
-Users,
-Wallet,
-GraduationCap,
-ClipboardCheck,
-BedDouble,
-Megaphone,
-BarChart3,
-Settings,
-LogOut,
-Menu,
-BookOpen,
-UserCog,
-ShieldAlert,
-UserPlus,
-X,
-ChevronRight,
-School,
-Receipt,
-ClipboardList
+  LayoutDashboard,
+  Users,
+  Wallet,
+  GraduationCap,
+  ClipboardCheck,
+  BedDouble,
+  ShieldAlert,
+  Megaphone,
+  BarChart3,
+  Settings,
+  LogOut,
+  Menu,
+  UserCog,
+  BookOpen,
+  FileText,
+  Receipt
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
 
 import Finance from "./Finance";
-import Fees from "./Fees";
-import BoardingRequirements from "./BoardingRequirements";
 import Students from "./Students";
 import Academics from "./Academics";
 import Attendance from "./Attendance";
 import Reports from "./Reports";
 import Announcements from "./Announcements";
-import Boarding from "./Boarding";
-import Assignments from "./Assignments";
-import SettingsPage from "./Settings";
-import UserManagement from "./UserManagement";
 import Discipline from "./Discipline";
-import Admissions from "./Admissions";
+import Boarding from "./Boarding";
+import StudentFees from "./StudentFees";
 
-// STAFF MODULES
 const staffSections = [
-{
-name: "Overview",
-icon: LayoutDashboard,
-always: true,
-view: null
-},
-{
-name: "Students",
-icon: Users,
-permission: "students.view",
-view: Students
-},
-{
-name: "Admissions",
-icon: UserPlus,
-roles: ["admin"],
-view: Admissions
-},
-{
-name: "Finance",
-icon: Wallet,
-permission: "finance.view",
-view: Finance
-},
-{
-name: "School Fees",
-icon: Receipt,
-permission: "fees.view",
-view: Fees
-},
-{
-name: "Academics",
-icon: GraduationCap,
-permission: "academics.view",
-view: Academics
-},
-{
-name: "Attendance",
-icon: ClipboardCheck,
-permission: "attendance.view",
-view: Attendance
-},
-{
-name: "Boarding & Welfare",
-icon: BedDouble,
-permissions: ["boarding.view", "welfare.view"],
-view: Boarding
-},
-{
-name: "Boarding Requirements",
-icon: ClipboardList,
-permission: "boarding_requirements.view",
-view: BoardingRequirements
-},
-{
-name: "Discipline",
-icon: ShieldAlert,
-roles: [
-"admin",
-"deputy_principal",
-"discipline",
-"teacher",
-"class_teacher"
-],
-view: Discipline
-},
-{
-name: "Announcements",
-icon: Megaphone,
-permission: "announcements.view",
-view: Announcements
-},
-{
-name: "Reports",
-icon: BarChart3,
-permission: "reports.view",
-view: Reports
-},
-{
-name: "User Management",
-icon: UserCog,
-permissions: ["users.manage", "roles.manage"],
-view: UserManagement
-},
-{
-name: "Settings",
-icon: Settings,
-permission: "settings.manage",
-view: SettingsPage
-}
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "Students", icon: Users, permission: "students.view" },
+  { name: "Finance", icon: Wallet, permission: "finance.view" },
+  { name: "Academics", icon: GraduationCap, permission: "academics.view" },
+  { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
+  {
+    name: "Boarding & Welfare",
+    icon: BedDouble,
+    permissions: ["boarding.view", "welfare.view"]
+  },
+  { name: "Discipline", icon: ShieldAlert, permission: "discipline.view" },
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
+  { name: "Reports", icon: BarChart3, permission: "reports.view" },
+  {
+    name: "User Management",
+    icon: UserCog,
+    permissions: ["users.manage", "roles.manage"]
+  },
+  { name: "Settings", icon: Settings, permission: "settings.manage" }
 ];
 
-// STUDENT MODULES
 const studentSections = [
-{
-name: "Overview",
-icon: LayoutDashboard,
-always: true,
-view: null
-},
-{
-name: "My Results",
-icon: GraduationCap,
-always: true,
-view: Academics
-},
-{
-name: "My Assignments",
-icon: BookOpen,
-permission: "assignments.view",
-view: Assignments
-},
-{
-name: "My Finances",
-icon: Wallet,
-always: true,
-view: Finance
-},
-{
-name: "Announcements",
-icon: Megaphone,
-permission: "announcements.view",
-view: Announcements
-}
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "My Results", icon: GraduationCap, permission: "reports.view" },
+  { name: "My Report Cards", icon: FileText, permission: "reports.view" },
+  { name: "My Assignments", icon: BookOpen, permission: "assignments.view" },
+  { name: "My School Fees", icon: Receipt },
+  { name: "Announcements", icon: Megaphone, permission: "announcements.view" }
 ];
 
 export default function Dashboard() {
-const {
-profile,
-role,
-signOut,
-hasPermission
-} = useAuth();
+  const {
+    profile,
+    role,
+    signOut,
+    hasPermission
+  } = useAuth();
 
-const [active, setActive] = useState("Overview");
-const [menuOpen, setMenuOpen] = useState(false);
+  const [active, setActive] = useState("Overview");
+  const [menuOpen, setMenuOpen] = useState(false);
 
-const isStudent = role === "student";
+  const isStudent = role === "student";
 
-const sections = isStudent
-? studentSections
-: staffSections;
+  const sections = isStudent ? studentSections : staffSections;
 
-const canSee = section => {
-if (section.always || role === "admin") {
-return true;
-}
+  function canSeeSection(section) {
+    if (section.name === "Overview") return true;
 
-if (section.roles) {
-  return section.roles.includes(role);
-}
+    if (section.permission) {
+      return hasPermission(section.permission, "view");
+    }
 
-const needed =
-  section.permissions ||
-  (section.permission ? [section.permission] : []);
+    if (section.permissions) {
+      return section.permissions.some(permission =>
+        hasPermission(permission, "view")
+      );
+    }
 
-return needed.some(permission =>
-  hasPermission(permission, "view")
-);
+    return true;
+  }
 
-};
+  const visibleSections = sections.filter(canSeeSection);
 
-const visible = sections.filter(canSee);
+  useEffect(() => {
+    if (!visibleSections.some(section => section.name === active)) {
+      setActive("Overview");
+    }
+  }, [active, role, visibleSections.length]);
 
-useEffect(() => {
-if (!visible.some(section => section.name === active)) {
-setActive("Overview");
-}
-}, [active, role, visible.length]);
+  function openModule(name) {
+    setActive(name);
+    setMenuOpen(false);
+  }
 
-const open = name => {
-setActive(name);
-setMenuOpen(false);
-};
+  function renderModule() {
+    // Students must never open staff management modules.
+    if (isStudent) {
+      switch (active) {
+        case "My Results":
+        case "My Report Cards":
+          return <Reports />;
 
-const current = visible.find(
-section => section.name === active
-);
+        case "My School Fees":
+          return <StudentFees />;
 
-const View = current?.view;
+        case "Announcements":
+          return <Announcements />;
 
-const firstName =
-profile?.full_name?.split(" ")[0] || "there";
-
-const handleSignOut = async () => {
-await signOut();
-};
-
-const Overview = () => (
-<div style={{ paddingBottom: "30px" }}>
-<div style={{ marginBottom: "28px" }}>
-<h1 style={{
-fontSize: "27px",
-fontWeight: "800",
-color: "#172033",
-margin: "0 0 8px"
-}}>
-Welcome back, {firstName}!
-</h1>
-
-    <p style={{
-      color: "#64748b",
-      margin: 0,
-      fontSize: "14px"
-    }}>
-      Here's your school management dashboard.
-    </p>
-  </div>
-
-  <div style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-    gap: "18px",
-    marginBottom: "30px"
-  }}>
-    {visible
-      .filter(section => section.name !== "Overview")
-      .map(section => {
-        const Icon = section.icon;
-
-        return (
-          <button
-            key={section.name}
-            onClick={() => open(section.name)}
-            style={{
-              background: "#ffffff",
-              border: "1px solid #e5eaf1",
-              borderRadius: "14px",
-              padding: "22px",
-              textAlign: "left",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: "15px",
-              transition: "0.2s",
-              boxShadow: "0 2px 8px rgba(15,23,42,0.04)"
-            }}
-            onMouseEnter={e => {
-              e.currentTarget.style.transform = "translateY(-3px)";
-              e.currentTarget.style.boxShadow =
-                "0 8px 20px rgba(15,23,42,0.09)";
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.transform = "none";
-              e.currentTarget.style.boxShadow =
-                "0 2px 8px rgba(15,23,42,0.04)";
-            }}
-          >
-            <div style={{
-              width: "48px",
-              height: "48px",
-              borderRadius: "12px",
-              background: "#eff6ff",
-              color: "#2563eb",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0
-            }}>
-              <Icon size={23} />
+        case "My Assignments":
+          return (
+            <div className="placeholder-card">
+              <BookOpen size={32} />
+              <h2>My Assignments</h2>
+              <p>
+                Your assignments workspace will be connected here.
+              </p>
             </div>
+          );
 
-            <div style={{ flex: 1 }}>
-              <div style={{
-                fontWeight: "700",
-                color: "#172033",
-                fontSize: "14px"
-              }}>
-                {section.name}
-              </div>
+        default:
+          return null;
+      }
+    }
 
-              <div style={{
-                color: "#94a3b8",
-                fontSize: "12px",
-                marginTop: "5px"
-              }}>
-                Open module
-              </div>
-            </div>
+    switch (active) {
+      case "Students":
+        return <Students />;
 
-            <ChevronRight size={18} color="#94a3b8" />
-          </button>
-        );
-      })}
-  </div>
+      case "Finance":
+        return <Finance />;
 
-  <div style={{
-    background: "linear-gradient(135deg, #172554, #1d4ed8)",
-    borderRadius: "16px",
-    padding: "28px",
-    color: "#ffffff",
-    display: "flex",
-    alignItems: "center",
-    gap: "20px",
-    flexWrap: "wrap"
-  }}>
-    <div style={{
-      background: "rgba(255,255,255,0.15)",
-      width: "55px",
-      height: "55px",
-      borderRadius: "14px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center"
-    }}>
-      <School size={28} />
-    </div>
+      case "Academics":
+        return <Academics />;
 
-    <div>
-      <h2 style={{
-        margin: "0 0 7px",
-        fontSize: "19px"
-      }}>
-        St. Peters Ngonyi Senior Hybrid School
-      </h2>
+      case "Attendance":
+        return <Attendance />;
 
-      <p style={{
-        margin: 0,
-        fontSize: "13px",
-        color: "#dbeafe"
-      }}>
-        School Management System
-      </p>
-    </div>
-  </div>
-</div>
+      case "Reports":
+        return <Reports />;
 
-);
+      case "Announcements":
+        return <Announcements />;
 
-return (
-<div className="app-shell">
+      case "Discipline":
+        return <Discipline />;
 
-  {menuOpen && (
-    <div
-      onClick={() => setMenuOpen(false)}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(15,23,42,0.45)",
-        zIndex: 90
-      }}
-    />
-  )}
+      case "Boarding & Welfare":
+        return <Boarding />;
 
-  <aside
-    className={`app-sidebar ${menuOpen ? "open" : ""}`}
-    style={{
-      width: "250px",
-      minWidth: "250px",
-      background: "#111827",
-      color: "#ffffff",
-      minHeight: "100vh",
-      display: "flex",
-      flexDirection: "column",
-      zIndex: 100
-    }}
-  >
-    <div style={{
-      padding: "24px 20px",
-      borderBottom: "1px solid rgba(255,255,255,0.1)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between"
-    }}>
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "12px"
-      }}>
-        <div style={{
-          width: "40px",
-          height: "40px",
-          background: "#2563eb",
-          borderRadius: "11px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center"
-        }}>
-          <School size={23} />
-        </div>
+      default:
+        return null;
+    }
+  }
 
-        <div>
-          <div style={{
-            fontWeight: "800",
-            fontSize: "14px"
-          }}>
-            ST PETERS
+  return (
+    <div className="app-shell">
+
+      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
+
+        <div className="sidebar-brand">
+          <div className="small-brand">
+            <GraduationCap size={22} />
           </div>
 
-          <div style={{
-            color: "#9ca3af",
-            fontSize: "10px",
-            marginTop: "3px"
-          }}>
-            NGONYI SCHOOL
+          <div>
+            <strong>ST. PETERS NGONYI</strong>
+            <span>School Portal</span>
           </div>
         </div>
-      </div>
 
-      <button
-        onClick={() => setMenuOpen(false)}
-        className="mobile-close"
-        style={{
-          background: "transparent",
-          border: "none",
-          color: "#ffffff",
-          cursor: "pointer"
-        }}
-      >
-        <X size={20} />
-      </button>
-    </div>
-
-    <nav style={{
-      padding: "18px 12px",
-      flex: 1,
-      overflowY: "auto"
-    }}>
-      <div style={{
-        color: "#6b7280",
-        fontSize: "10px",
-        fontWeight: "800",
-        letterSpacing: "1.3px",
-        padding: "8px 12px 14px"
-      }}>
-        MAIN MENU
-      </div>
-
-      {visible.map(section => {
-        const Icon = section.icon;
-        const selected = active === section.name;
-
-        return (
-          <button
-            key={section.name}
-            onClick={() => open(section.name)}
-            style={{
-              width: "100%",
-              border: "none",
-              borderRadius: "9px",
-              padding: "12px",
-              marginBottom: "5px",
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              cursor: "pointer",
-              textAlign: "left",
-              color: selected ? "#ffffff" : "#cbd5e1",
-              background: selected ? "#2563eb" : "transparent",
-              fontWeight: selected ? "700" : "500",
-              fontSize: "13px",
-              transition: "0.2s"
-            }}
-          >
-            <Icon size={19} />
-
-            <span style={{ flex: 1 }}>
-              {section.name}
-            </span>
-
-            {selected && <ChevronRight size={16} />}
-          </button>
-        );
-      })}
-    </nav>
-
-    <div style={{
-      padding: "18px 15px",
-      borderTop: "1px solid rgba(255,255,255,0.1)"
-    }}>
-      <div style={{
-        marginBottom: "15px",
-        display: "flex",
-        alignItems: "center",
-        gap: "11px"
-      }}>
-        <div style={{
-          width: "38px",
-          height: "38px",
-          background: "#374151",
-          borderRadius: "50%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontWeight: "800",
-          fontSize: "15px"
-        }}>
-          {firstName.charAt(0).toUpperCase()}
+        <div className="nav-caption">
+          {isStudent ? "STUDENT PORTAL" : "WORKSPACE"}
         </div>
 
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{
-            fontWeight: "700",
-            fontSize: "13px",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap"
-          }}>
-            {profile?.full_name || "User"}
-          </div>
+        <nav>
+          {visibleSections.map(item => {
+            const Icon = item.icon;
 
-          <div style={{
-            color: "#9ca3af",
-            fontSize: "11px",
-            textTransform: "capitalize",
-            marginTop: "3px"
-          }}>
-            {role?.replaceAll("_", " ") || "Member"}
-          </div>
-        </div>
-      </div>
+            return (
+              <button
+                key={item.name}
+                className={`nav-item ${
+                  active === item.name ? "active" : ""
+                }`}
+                onClick={() => openModule(item.name)}
+              >
+                <Icon size={18} />
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      <button
-        onClick={handleSignOut}
-        style={{
-          width: "100%",
-          background: "rgba(255,255,255,0.07)",
-          border: "none",
-          color: "#fca5a5",
-          padding: "11px 12px",
-          borderRadius: "8px",
-          display: "flex",
-          alignItems: "center",
-          gap: "10px",
-          cursor: "pointer",
-          fontSize: "13px",
-          fontWeight: "600"
-        }}
-      >
-        <LogOut size={17} />
-        Sign Out
-      </button>
-    </div>
-  </aside>
-
-  <main className="app-main">
-    <header
-      className="app-topbar"
-      style={{
-        height: "70px",
-        background: "#ffffff",
-        borderBottom: "1px solid #e5e7eb",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "0 25px",
-        position: "sticky",
-        top: 0,
-        zIndex: 50
-      }}
-    >
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "14px"
-      }}>
-        <button
-          onClick={() => setMenuOpen(!menuOpen)}
-          style={{
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            color: "#334155",
-            display: "flex",
-            alignItems: "center"
-          }}
-        >
-          <Menu size={23} />
+        <button className="logout-button" onClick={signOut}>
+          <LogOut size={18} />
+          Sign out
         </button>
 
-        <div>
-          <div style={{
-            fontWeight: "800",
-            color: "#172033",
-            fontSize: "15px"
-          }}>
-            {active}
+      </aside>
+
+      <main className="main-area">
+
+        <header className="topbar">
+
+          <button
+            className="mobile-menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Toggle menu"
+          >
+            <Menu />
+          </button>
+
+          <div>
+            <span className="topbar-school">
+              St. Peters Ngonyi Senior Hybrid School
+            </span>
+
+            <span className="topbar-sub">
+              {isStudent ? "Student portal" : "Management workspace"}
+            </span>
           </div>
 
-          <div style={{
-            color: "#94a3b8",
-            fontSize: "11px",
-            marginTop: "3px"
-          }}>
-            School Management System
-          </div>
-        </div>
-      </div>
+          <div className="user-chip">
+            <div className="avatar">
+              {(profile?.full_name || "U")
+                .slice(0, 1)
+                .toUpperCase()}
+            </div>
 
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "10px"
-      }}>
-        <div style={{ textAlign: "right" }}>
-          <div style={{
-            color: "#334155",
-            fontWeight: "700",
-            fontSize: "12px"
-          }}>
-            {profile?.full_name || "User"}
+            <div>
+              <strong>
+                {profile?.full_name || "Portal user"}
+              </strong>
+
+              <span>
+                {(role || "user").replaceAll("_", " ")}
+              </span>
+            </div>
           </div>
 
-          <div style={{
-            color: "#94a3b8",
-            fontSize: "11px",
-            textTransform: "capitalize"
-          }}>
-            {role?.replaceAll("_", " ") || "Member"}
-          </div>
-        </div>
+        </header>
 
-        <div style={{
-          width: "37px",
-          height: "37px",
-          borderRadius: "50%",
-          background: "#dbeafe",
-          color: "#1d4ed8",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontWeight: "800"
-        }}>
-          {firstName.charAt(0).toUpperCase()}
-        </div>
-      </div>
-    </header>
+        <section className="content">
 
-    <div
-      className="app-content"
-      style={{
-        padding: "25px",
-        minHeight: "calc(100vh - 70px)",
-        background: "#f8fafc"
-      }}
-    >
-      {active === "Overview" ? (
-        <Overview />
-      ) : View ? (
-        <View />
-      ) : (
-        <Overview />
-      )}
+          {active === "Overview" ? (
+
+            <>
+              <div className="welcome-row">
+                <div>
+                  <p className="eyebrow">
+                    {isStudent ? "STUDENT PORTAL" : "SCHOOL MANAGEMENT"}
+                  </p>
+
+                  <h1>
+                    {isStudent ? "My School Portal" : "Overview"}
+                  </h1>
+
+                  <p className="muted">
+                    {isStudent
+                      ? "Access your academic information, school fees and school updates."
+                      : "Welcome to your school workspace."}
+                  </p>
+                </div>
+
+                <span className="role-pill">
+                  {(role || "USER").toUpperCase()} ACCESS
+                </span>
+              </div>
+
+              <div className="welcome-card">
+                <div>
+                  <span className="card-kicker">
+                    {isStudent ? "STUDENT LEARNING SPACE" : "INTEGRATED SCHOOL PLATFORM"}
+                  </span>
+
+                  <h2>
+                    Good day,{" "}
+                    {profile?.full_name?.split(" ")[0] || "there"}.
+                  </h2>
+
+                  <p>
+                    {isStudent
+                      ? "Your academic progress, assignments, school fees and announcements are available here."
+                      : "Your school workspace is ready. Choose an authorised module below."}
+                  </p>
+                </div>
+
+                <div className="welcome-icon">
+                  <GraduationCap size={48} />
+                </div>
+              </div>
+
+              <div className="module-grid">
+                {visibleSections
+                  .filter(item => item.name !== "Overview")
+                  .map(item => {
+                    const Icon = item.icon;
+
+                    return (
+                      <button
+                        className="module-card"
+                        key={item.name}
+                        onClick={() => openModule(item.name)}
+                      >
+                        <div className="module-icon">
+                          <Icon size={21} />
+                        </div>
+
+                        <strong>{item.name}</strong>
+                        <span>Open module →</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </>
+
+          ) : (
+
+            renderModule()
+
+          )}
+
+          <footer>
+            © {new Date().getFullYear()} St. Peters Ngonyi Senior Hybrid School
+            · Secure school portal
+          </footer>
+
+        </section>
+
+      </main>
+
     </div>
-  </main>
-
-  <style>{`
-    .app-shell {
-      display: flex;
-      min-height: 100vh;
-      background: #f8fafc;
-    }
-
-    .app-sidebar {
-      flex-shrink: 0;
-    }
-
-    .app-main {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .mobile-close {
-      display: none;
-    }
-
-    @media (max-width: 768px) {
-      .app-sidebar {
-        position: fixed;
-        left: -260px;
-        top: 0;
-        bottom: 0;
-        transition: left 0.25s ease;
-        overflow-y: auto;
-      }
-
-      .app-sidebar.open {
-        left: 0;
-      }
-
-      .mobile-close {
-        display: flex;
-      }
-
-      .app-content {
-        padding: 16px !important;
-      }
-
-      .app-topbar {
-        padding: 0 15px !important;
-      }
-    }
-  `}</style>
-</div>
-
-);
+  );
 }
