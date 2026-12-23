@@ -11,6 +11,7 @@ export default function Admissions() {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [showForm, setShowForm] = useState(false);
@@ -94,40 +95,41 @@ export default function Admissions() {
 
     setSaving(true);
 
-    const { data: userData } = await supabase.auth.getUser();
+    try {
+      const { data: userData } = await supabase.auth.getUser();
 
-    const payload = {
-      school_id: SCHOOL_ID,
-      full_name: form.full_name.trim(),
-      date_of_birth: form.date_of_birth || null,
-      gender: form.gender || null,
-      residential_address: form.residential_address.trim() || null,
-      guardian_name: form.guardian_name.trim(),
-      guardian_phone: form.guardian_phone.trim(),
-      guardian_email: form.guardian_email.trim() || null,
-      previous_school: form.previous_school.trim() || null,
-      previous_class: form.previous_class.trim() || null,
-      requested_class_id: form.requested_class_id,
-      residence_type: form.residence_type,
-      administrator_notes: form.administrator_notes.trim() || null,
-      created_by: userData?.user?.id || null
-    };
+      const payload = {
+        school_id: SCHOOL_ID,
+        full_name: form.full_name.trim(),
+        date_of_birth: form.date_of_birth || null,
+        gender: form.gender || null,
+        residential_address: form.residential_address.trim() || null,
+        guardian_name: form.guardian_name.trim(),
+        guardian_phone: form.guardian_phone.trim(),
+        guardian_email: form.guardian_email.trim() || null,
+        previous_school: form.previous_school.trim() || null,
+        previous_class: form.previous_class.trim() || null,
+        requested_class_id: form.requested_class_id,
+        residence_type: form.residence_type,
+        administrator_notes: form.administrator_notes.trim() || null,
+        created_by: userData?.user?.id || null
+      };
 
-    const { error } = await supabase
-      .from("admission_applications")
-      .insert(payload);
+      const { error } = await supabase
+        .from("admission_applications")
+        .insert(payload);
 
-    setSaving(false);
+      if (error) throw error;
 
-    if (error) {
+      alert("Applicant registered successfully.");
+      setForm(emptyForm);
+      setShowForm(false);
+      await loadData();
+    } catch (error) {
       alert("Could not register applicant: " + error.message);
-      return;
+    } finally {
+      setSaving(false);
     }
-
-    alert("Applicant registered successfully.");
-    setForm(emptyForm);
-    setShowForm(false);
-    await loadData();
   }
 
   async function updateResidenceType() {
@@ -261,119 +263,482 @@ export default function Admissions() {
     return "Not selected";
   }
 
-  function printLetter(application) {
-    const assignedClass = className(application.requested_class_id);
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-      alert("Please allow pop-ups to print the admission letter.");
-      return;
-    }
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Admission Letter - ${escapeHtml(application.application_number)}</title>
-        <style>
-          body {
-            font-family: Arial, sans-serif;
-            margin: 55px;
-            color: #222;
-            line-height: 1.7;
-          }
-          .header {
-            text-align: center;
-            border-bottom: 3px solid #174b35;
-            padding-bottom: 18px;
-          }
-          .header h1 { color: #174b35; margin-bottom: 4px; }
-          .header p { margin: 3px; }
-          .reference { text-align: right; margin-top: 25px; }
-          .content { margin-top: 35px; }
-          .details { margin: 25px 0; }
-          .details p { margin: 8px 0; }
-          .signature { margin-top: 65px; }
-          .footer {
-            margin-top: 60px;
-            border-top: 1px solid #aaa;
-            padding-top: 12px;
-            font-size: 12px;
-            text-align: center;
-          }
-          @media print {
-            body { margin: 35px; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>ST. PETERS NGONYI</h1>
-          <h2>SENIOR HYBRID SCHOOL</h2>
-          <p>OFFICIAL ADMISSION LETTER</p>
-        </div>
-
-        <div class="reference">
-          <strong>Reference:</strong> ${escapeHtml(application.application_number)}<br>
-          <strong>Date:</strong> ${new Date().toLocaleDateString()}
-        </div>
-
-        <div class="content">
-          <p>Dear ${escapeHtml(application.guardian_name)},</p>
-
-          <p>
-            We are pleased to inform you that
-            <strong>${escapeHtml(application.full_name)}</strong>
-            has been admitted to St. Peters Ngonyi Senior Hybrid School.
-          </p>
-
-          <div class="details">
-            <p><strong>Student Name:</strong> ${escapeHtml(application.full_name)}</p>
-            <p><strong>Admission Number:</strong> ${escapeHtml(application.application_number)}</p>
-            <p><strong>Assigned Class:</strong> ${escapeHtml(assignedClass)}</p>
-            <p><strong>Residence Category:</strong> ${escapeHtml(residenceLabel(application.residence_type))}</p>
-            <p><strong>Previous School:</strong> ${escapeHtml(application.previous_school || "Not provided")}</p>
-          </div>
-
-          <p>
-            We welcome the student to our school community and look forward
-            to working together to support their academic growth and development.
-          </p>
-
-          <p>Please contact the school administration for further admission arrangements.</p>
-
-          <div class="signature">
-            <p>Yours faithfully,</p>
-            <br><br>
-            <p>____________________________</p>
-            <strong>Principal / School Administrator</strong><br>
-            St. Peters Ngonyi Senior Hybrid School
-          </div>
-        </div>
-
-        <div class="footer">
-          Official school admission document.
-        </div>
-        <script>
-          window.onload = function() {
-            window.print();
-          };
-        </script>
-      </body>
-      </html>
-    `);
-
-    printWindow.document.close();
-  }
-
   function escapeHtml(value) {
-    return String(value || "").replace(/[&<>"']/g, char => ({
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
       '"': "&quot;",
       "'": "&#39;"
     })[char]);
+  }
+
+  function money(amount) {
+    return `KSh ${Number(amount || 0).toLocaleString("en-KE", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
+  }
+
+  // Retrieves the approved fee structure and boarding requirements.
+  async function getAdmissionLetterData(application) {
+    const result = {
+      admissionNumber: application.application_number || "Pending",
+      academicYear: null,
+      term: null,
+      feeStructure: null,
+      feeItems: [],
+      feeTotal: 0,
+      boardingItems: [],
+      feeMessage: "",
+      boardingMessage: ""
+    };
+
+    // Get the actual admission number from the Students register.
+    if (application.linked_student_id) {
+      const { data: student, error } = await supabase
+        .from("students")
+        .select("admission_number")
+        .eq("id", application.linked_student_id)
+        .eq("school_id", SCHOOL_ID)
+        .maybeSingle();
+
+      if (error) {
+        console.error("Could not retrieve student admission number:", error);
+      } else if (student?.admission_number) {
+        result.admissionNumber = student.admission_number;
+      }
+    }
+
+    // Get the current academic year.
+    const { data: year, error: yearError } = await supabase
+      .from("academic_years")
+      .select("id, year_name")
+      .eq("school_id", SCHOOL_ID)
+      .eq("is_current", true)
+      .maybeSingle();
+
+    if (yearError) {
+      throw new Error("Could not retrieve the current academic year: " + yearError.message);
+    }
+
+    // Get the current term.
+    const { data: term, error: termError } = await supabase
+      .from("academic_terms")
+      .select("id, term_name")
+      .eq("school_id", SCHOOL_ID)
+      .eq("is_current", true)
+      .maybeSingle();
+
+    if (termError) {
+      throw new Error("Could not retrieve the current academic term: " + termError.message);
+    }
+
+    result.academicYear = year;
+    result.term = term;
+
+    if (!year || !term) {
+      result.feeMessage =
+        "The current academic year or term has not been configured. Please contact the school administration for the approved fee schedule.";
+    } else {
+      // Only published new-student fee structures are included.
+      const { data: structure, error: structureError } = await supabase
+        .from("school_fee_structures")
+        .select("id, structure_name, status, student_category, residence_type")
+        .eq("school_id", SCHOOL_ID)
+        .eq("class_id", application.requested_class_id)
+        .eq("academic_year_id", year.id)
+        .eq("term_id", term.id)
+        .eq("student_category", "new")
+        .eq("residence_type", application.residence_type)
+        .eq("status", "published")
+        .maybeSingle();
+
+      if (structureError) {
+        throw new Error("Could not retrieve the fee structure: " + structureError.message);
+      }
+
+      if (structure) {
+        result.feeStructure = structure;
+
+        const { data: items, error: itemsError } = await supabase
+          .from("school_fee_items")
+          .select("item_name, amount, is_one_off, sort_order")
+          .eq("school_id", SCHOOL_ID)
+          .eq("fee_structure_id", structure.id)
+          .order("sort_order", { ascending: true });
+
+        if (itemsError) {
+          throw new Error("Could not retrieve fee items: " + itemsError.message);
+        }
+
+        result.feeItems = items || [];
+        result.feeTotal = result.feeItems.reduce(
+          (sum, item) => sum + Number(item.amount || 0),
+          0
+        );
+      } else {
+        result.feeMessage =
+          "The approved fee structure for this class and residence category has not yet been published. Please contact the school administration for the official fee schedule.";
+      }
+    }
+
+    // Boarding requirements are only included for boarding students.
+    if (application.residence_type === "boarding") {
+      const { data: template, error: templateError } = await supabase
+        .from("boarding_requirement_templates")
+        .select("id, template_name")
+        .eq("school_id", SCHOOL_ID)
+        .eq("student_category", "new")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (templateError) {
+        throw new Error("Could not retrieve boarding requirements: " + templateError.message);
+      }
+
+      if (template) {
+        const { data: requirements, error: requirementError } = await supabase
+          .from("boarding_requirement_items")
+          .select("item_name, description, is_required, sort_order")
+          .eq("school_id", SCHOOL_ID)
+          .eq("template_id", template.id)
+          .order("sort_order", { ascending: true });
+
+        if (requirementError) {
+          throw new Error("Could not retrieve boarding checklist: " + requirementError.message);
+        }
+
+        result.boardingItems = requirements || [];
+      } else {
+        result.boardingMessage =
+          "The boarding requirements checklist has not yet been configured.";
+      }
+    }
+
+    return result;
+  }
+
+  async function printLetter(application) {
+    if (application.status !== "approved") {
+      alert("Only approved applicants can receive an admission letter.");
+      return;
+    }
+
+    setPrinting(true);
+
+    try {
+      const letterData = await getAdmissionLetterData(application);
+
+      const assignedClass = className(application.requested_class_id);
+      const printWindow = window.open("", "_blank");
+
+      if (!printWindow) {
+        alert("Please allow pop-ups to print the admission letter.");
+        return;
+      }
+
+      const feeRows = letterData.feeItems.length
+        ? letterData.feeItems.map(item => `
+            <tr>
+              <td>
+                ${escapeHtml(item.item_name)}
+                ${item.is_one_off ? '<small class="one-off"> (One-off charge)</small>' : ""}
+              </td>
+              <td class="amount">${money(item.amount)}</td>
+            </tr>
+          `).join("")
+        : `
+            <tr>
+              <td colspan="2" class="notice">
+                ${escapeHtml(letterData.feeMessage || "Fee schedule not available.")}
+              </td>
+            </tr>
+          `;
+
+      const boardingSection = application.residence_type === "boarding"
+        ? `
+          <h3>BOARDING REQUIREMENTS CHECKLIST</h3>
+          <p>Please prepare the following items before reporting to school:</p>
+
+          ${
+            letterData.boardingItems.length
+              ? `
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 55px;">No.</th>
+                      <th>Required item</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${letterData.boardingItems.map((item, index) => `
+                      <tr>
+                        <td>${index + 1}</td>
+                        <td>
+                          <strong>${escapeHtml(item.item_name)}</strong>
+                          ${item.is_required ? '<small class="required">Required</small>' : ""}
+                        </td>
+                        <td>${escapeHtml(item.description || "-")}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              `
+              : `<p class="notice">${escapeHtml(letterData.boardingMessage || "Boarding checklist not available. Please contact the school.")}</p>`
+          }
+        `
+        : "";
+
+      const academicPeriod = [
+        letterData.academicYear?.year_name,
+        letterData.term?.term_name
+      ].filter(Boolean).join(" - ");
+
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Admission Letter - ${escapeHtml(application.application_number)}</title>
+
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              margin: 45px;
+              color: #222;
+              line-height: 1.6;
+              font-size: 13px;
+            }
+
+            .header {
+              text-align: center;
+              border-bottom: 3px solid #174b35;
+              padding-bottom: 18px;
+            }
+
+            .header h1 {
+              color: #174b35;
+              margin: 0 0 5px;
+              font-size: 25px;
+            }
+
+            .header h2 {
+              margin: 3px;
+              font-size: 18px;
+            }
+
+            .header p {
+              margin: 5px;
+              font-weight: bold;
+              letter-spacing: 1px;
+            }
+
+            .reference {
+              text-align: right;
+              margin-top: 22px;
+            }
+
+            .content {
+              margin-top: 30px;
+            }
+
+            .details {
+              margin: 22px 0;
+              padding: 15px;
+              background: #f5f8f6;
+              border-left: 4px solid #176b48;
+            }
+
+            .details p {
+              margin: 6px 0;
+            }
+
+            h3 {
+              margin-top: 28px;
+              margin-bottom: 10px;
+              color: #174b35;
+              border-bottom: 1px solid #d7e2da;
+              padding-bottom: 6px;
+            }
+
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin: 12px 0 22px;
+            }
+
+            th, td {
+              border: 1px solid #d8dfda;
+              padding: 9px;
+              text-align: left;
+            }
+
+            th {
+              background: #edf4ef;
+            }
+
+            .amount {
+              text-align: right;
+              white-space: nowrap;
+            }
+
+            .total-row {
+              background: #edf4ef;
+              font-weight: bold;
+              font-size: 14px;
+            }
+
+            .notice {
+              padding: 12px;
+              background: #fff7e6;
+              color: #795400;
+            }
+
+            .one-off, .required {
+              display: inline-block;
+              font-size: 10px;
+              color: #795400;
+              font-weight: bold;
+            }
+
+            .required {
+              margin-left: 5px;
+            }
+
+            .signature {
+              margin-top: 55px;
+            }
+
+            .footer {
+              margin-top: 50px;
+              border-top: 1px solid #aaa;
+              padding-top: 12px;
+              font-size: 11px;
+              text-align: center;
+              color: #666;
+            }
+
+            @media print {
+              body { margin: 25px; }
+              table { page-break-inside: auto; }
+              tr { page-break-inside: avoid; }
+            }
+          </style>
+        </head>
+
+        <body>
+          <div class="header">
+            <h1>ST. PETERS NGONYI</h1>
+            <h2>SENIOR HYBRID SCHOOL</h2>
+            <p>OFFICIAL ADMISSION LETTER</p>
+          </div>
+
+          <div class="reference">
+            <strong>Reference:</strong> ${escapeHtml(application.application_number)}<br>
+            <strong>Date:</strong> ${new Date().toLocaleDateString()}<br>
+            <strong>Academic Period:</strong> ${escapeHtml(academicPeriod || "To be confirmed")}
+          </div>
+
+          <div class="content">
+            <p>Dear ${escapeHtml(application.guardian_name)},</p>
+
+            <p>
+              We are pleased to inform you that
+              <strong>${escapeHtml(application.full_name)}</strong>
+              has been admitted to St. Peters Ngonyi Senior Hybrid School.
+            </p>
+
+            <div class="details">
+              <p><strong>Student Name:</strong> ${escapeHtml(application.full_name)}</p>
+              <p><strong>Admission Number:</strong> ${escapeHtml(letterData.admissionNumber)}</p>
+              <p><strong>Assigned Class:</strong> ${escapeHtml(assignedClass)}</p>
+              <p><strong>Residence Category:</strong> ${escapeHtml(residenceLabel(application.residence_type))}</p>
+              <p><strong>Previous School:</strong> ${escapeHtml(application.previous_school || "Not provided")}</p>
+            </div>
+
+            <p>
+              We welcome the student to our school community and look forward
+              to working together to support their academic growth and development.
+            </p>
+
+            <h3>FEE STRUCTURE</h3>
+
+            ${
+              letterData.feeStructure
+                ? `
+                  <p>
+                    <strong>Fee Structure:</strong> ${escapeHtml(letterData.feeStructure.structure_name)}<br>
+                    <strong>Academic Period:</strong> ${escapeHtml(academicPeriod)}
+                  </p>
+
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Fee Item</th>
+                        <th class="amount">Amount</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      ${feeRows}
+
+                      <tr class="total-row">
+                        <td>TOTAL PAYABLE</td>
+                        <td class="amount">${money(letterData.feeTotal)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <p>
+                    Please confirm payment procedures and payment references
+                    with the school administration before making payment.
+                  </p>
+                `
+                : `<p class="notice">${escapeHtml(letterData.feeMessage)}</p>`
+            }
+
+            ${boardingSection}
+
+            <p>
+              Please report to the school administration for any further
+              admission arrangements and clarification.
+            </p>
+
+            <div class="signature">
+              <p>Yours faithfully,</p>
+              <br><br>
+              <p>____________________________</p>
+              <strong>Principal / School Administrator</strong><br>
+              St. Peters Ngonyi Senior Hybrid School
+            </div>
+          </div>
+
+          <div class="footer">
+            Official school admission document.
+            <br>
+            Fee schedule reflects the published school fee structure for the stated academic period.
+          </div>
+
+          <script>
+            window.onload = function() {
+              window.print();
+            };
+          </script>
+        </body>
+        </html>
+      `);
+
+      printWindow.document.close();
+    } catch (error) {
+      console.error("Admission letter error:", error);
+      alert("Could not prepare admission letter: " + error.message);
+    } finally {
+      setPrinting(false);
+    }
   }
 
   const statusBadge = status => (
@@ -389,6 +754,7 @@ export default function Admissions() {
           color: #172b25;
           padding: 4px;
         }
+
         .adm-heading {
           display: flex;
           justify-content: space-between;
@@ -397,14 +763,17 @@ export default function Admissions() {
           flex-wrap: wrap;
           margin-bottom: 25px;
         }
+
         .adm-heading h1 {
           margin: 0 0 6px;
           font-size: 27px;
         }
+
         .adm-heading p {
           color: #718078;
           margin: 0;
         }
+
         .adm-primary {
           background: #176b48;
           color: white;
@@ -417,16 +786,19 @@ export default function Admissions() {
           cursor: pointer;
           font-weight: 600;
         }
+
         .adm-primary:disabled {
           opacity: .6;
           cursor: not-allowed;
         }
+
         .adm-stats {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 15px;
           margin-bottom: 24px;
         }
+
         .adm-stat {
           background: white;
           border: 1px solid #e6ece8;
@@ -437,6 +809,7 @@ export default function Admissions() {
           gap: 13px;
           box-shadow: 0 3px 12px #102e1b08;
         }
+
         .adm-stat-icon {
           width: 43px;
           height: 43px;
@@ -446,20 +819,24 @@ export default function Admissions() {
           background: #eaf5ef;
           color: #176b48;
         }
+
         .adm-stat strong {
           display: block;
           font-size: 23px;
         }
+
         .adm-stat span {
           color: #718078;
           font-size: 12px;
         }
+
         .adm-panel {
           background: white;
           border: 1px solid #e6ece8;
           border-radius: 13px;
           overflow: hidden;
         }
+
         .adm-toolbar {
           display: flex;
           justify-content: space-between;
@@ -468,6 +845,7 @@ export default function Admissions() {
           flex-wrap: wrap;
           border-bottom: 1px solid #edf0ee;
         }
+
         .adm-search {
           display: flex;
           align-items: center;
@@ -477,14 +855,18 @@ export default function Admissions() {
           padding: 9px 12px;
           min-width: 230px;
         }
+
         .adm-search input {
           border: 0;
           outline: 0;
           width: 100%;
           min-width: 0;
         }
-        .adm-toolbar select, .adm-field select,
-        .adm-field input, .adm-field textarea {
+
+        .adm-toolbar select,
+        .adm-field select,
+        .adm-field input,
+        .adm-field textarea {
           border: 1px solid #dfe7e1;
           border-radius: 8px;
           padding: 10px;
@@ -493,16 +875,22 @@ export default function Admissions() {
           color: #263b31;
           box-sizing: border-box;
         }
+
         .adm-toolbar select {
           width: auto;
           min-width: 140px;
         }
-        .adm-table-wrap { overflow-x: auto; }
+
+        .adm-table-wrap {
+          overflow-x: auto;
+        }
+
         .adm-table {
           width: 100%;
           border-collapse: collapse;
           min-width: 850px;
         }
+
         .adm-table th {
           text-align: left;
           background: #f8faf8;
@@ -512,12 +900,17 @@ export default function Admissions() {
           letter-spacing: .5px;
           padding: 13px 16px;
         }
+
         .adm-table td {
           padding: 14px 16px;
           border-top: 1px solid #edf0ee;
           font-size: 13px;
         }
-        .adm-table tr:hover td { background: #fbfdfb; }
+
+        .adm-table tr:hover td {
+          background: #fbfdfb;
+        }
+
         .admission-status {
           display: inline-block;
           padding: 5px 9px;
@@ -526,9 +919,22 @@ export default function Admissions() {
           font-size: 11px;
           font-weight: 700;
         }
-        .admission-status.pending { background: #fff4d9; color: #9a6800; }
-        .admission-status.approved { background: #e4f6eb; color: #187343; }
-        .admission-status.rejected { background: #fdeaea; color: #b42323; }
+
+        .admission-status.pending {
+          background: #fff4d9;
+          color: #9a6800;
+        }
+
+        .admission-status.approved {
+          background: #e4f6eb;
+          color: #187343;
+        }
+
+        .admission-status.rejected {
+          background: #fdeaea;
+          color: #b42323;
+        }
+
         .adm-residence {
           display: inline-block;
           background: #eaf5ef;
@@ -538,10 +944,12 @@ export default function Admissions() {
           font-size: 11px;
           font-weight: 700;
         }
+
         .adm-residence.missing {
           background: #fff4d9;
           color: #9a6800;
         }
+
         .adm-icon-btn {
           border: 1px solid #e1e9e3;
           background: white;
@@ -550,11 +958,13 @@ export default function Admissions() {
           cursor: pointer;
           color: #315d45;
         }
+
         .adm-empty {
           text-align: center;
           padding: 50px 15px;
           color: #718078;
         }
+
         .adm-modal-backdrop {
           position: fixed;
           inset: 0;
@@ -566,6 +976,7 @@ export default function Admissions() {
           padding: 15px;
           overflow-y: auto;
         }
+
         .adm-modal {
           width: min(760px, 100%);
           max-height: 92vh;
@@ -575,6 +986,7 @@ export default function Admissions() {
           padding: 24px;
           box-sizing: border-box;
         }
+
         .adm-modal-head {
           display: flex;
           justify-content: space-between;
@@ -582,12 +994,17 @@ export default function Admissions() {
           gap: 12px;
           margin-bottom: 20px;
         }
-        .adm-modal-head h2 { margin: 0; }
+
+        .adm-modal-head h2 {
+          margin: 0;
+        }
+
         .adm-form-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 15px;
         }
+
         .adm-field {
           display: flex;
           flex-direction: column;
@@ -595,14 +1012,23 @@ export default function Admissions() {
           font-size: 13px;
           font-weight: 600;
         }
-        .adm-field.full { grid-column: 1 / -1; }
-        .adm-field textarea { min-height: 75px; resize: vertical; }
+
+        .adm-field.full {
+          grid-column: 1 / -1;
+        }
+
+        .adm-field textarea {
+          min-height: 75px;
+          resize: vertical;
+        }
+
         .adm-actions {
           display: flex;
           gap: 9px;
           flex-wrap: wrap;
           margin-top: 22px;
         }
+
         .adm-secondary {
           border: 1px solid #dfe7e1;
           background: white;
@@ -611,6 +1037,7 @@ export default function Admissions() {
           padding: 10px 14px;
           cursor: pointer;
         }
+
         .adm-danger {
           border: 0;
           background: #b83232;
@@ -619,27 +1046,44 @@ export default function Admissions() {
           padding: 10px 14px;
           cursor: pointer;
         }
+
         .adm-detail-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 15px;
         }
+
         .adm-detail {
           background: #f7faf8;
           border-radius: 9px;
           padding: 12px;
         }
+
         .adm-detail span {
           display: block;
           color: #718078;
           font-size: 11px;
           margin-bottom: 5px;
         }
-        .adm-detail strong { font-size: 14px; overflow-wrap: anywhere; }
+
+        .adm-detail strong {
+          font-size: 14px;
+          overflow-wrap: anywhere;
+        }
+
         @media(max-width: 700px) {
-          .adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .adm-form-grid, .adm-detail-grid { grid-template-columns: 1fr; }
-          .adm-heading h1 { font-size: 23px; }
+          .adm-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .adm-form-grid,
+          .adm-detail-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .adm-heading h1 {
+            font-size: 23px;
+          }
         }
       `}</style>
 
@@ -659,14 +1103,17 @@ export default function Admissions() {
           <div className="adm-stat-icon"><Users size={21} /></div>
           <div><strong>{stats.total}</strong><span>Total applications</span></div>
         </div>
+
         <div className="adm-stat">
           <div className="adm-stat-icon"><Clock size={21} /></div>
           <div><strong>{stats.pending}</strong><span>Pending review</span></div>
         </div>
+
         <div className="adm-stat">
           <div className="adm-stat-icon"><CheckCircle size={21} /></div>
           <div><strong>{stats.approved}</strong><span>Approved</span></div>
         </div>
+
         <div className="adm-stat">
           <div className="adm-stat-icon"><XCircle size={21} /></div>
           <div><strong>{stats.rejected}</strong><span>Rejected</span></div>
@@ -720,6 +1167,7 @@ export default function Admissions() {
                   <th>Action</th>
                 </tr>
               </thead>
+
               <tbody>
                 {filtered.map(application => (
                   <tr key={application.id}>
@@ -729,15 +1177,19 @@ export default function Admissions() {
                         {application.guardian_phone}
                       </div>
                     </td>
+
                     <td>{application.application_number}</td>
                     <td>{className(application.requested_class_id)}</td>
+
                     <td>
                       <span className={`adm-residence ${application.residence_type ? "" : "missing"}`}>
                         {residenceLabel(application.residence_type)}
                       </span>
                     </td>
+
                     <td>{new Date(application.created_at).toLocaleDateString()}</td>
                     <td>{statusBadge(application.status)}</td>
+
                     <td>
                       <button
                         className="adm-icon-btn"
@@ -765,6 +1217,7 @@ export default function Admissions() {
                   Enter the prospective student's information.
                 </p>
               </div>
+
               <button className="adm-icon-btn" onClick={() => setShowForm(false)}>
                 <X size={19} />
               </button>
@@ -774,14 +1227,22 @@ export default function Admissions() {
               <div className="adm-form-grid">
                 <label className="adm-field full">
                   Student's full name *
-                  <input name="full_name" value={form.full_name}
-                    onChange={updateForm} required />
+                  <input
+                    name="full_name"
+                    value={form.full_name}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
 
                 <label className="adm-field">
                   Date of birth
-                  <input type="date" name="date_of_birth"
-                    value={form.date_of_birth} onChange={updateForm} />
+                  <input
+                    type="date"
+                    name="date_of_birth"
+                    value={form.date_of_birth}
+                    onChange={updateForm}
+                  />
                 </label>
 
                 <label className="adm-field">
@@ -810,45 +1271,71 @@ export default function Admissions() {
 
                 <label className="adm-field full">
                   Residential address
-                  <input name="residential_address"
-                    value={form.residential_address} onChange={updateForm} />
+                  <input
+                    name="residential_address"
+                    value={form.residential_address}
+                    onChange={updateForm}
+                  />
                 </label>
 
                 <label className="adm-field">
                   Guardian's full name *
-                  <input name="guardian_name" value={form.guardian_name}
-                    onChange={updateForm} required />
+                  <input
+                    name="guardian_name"
+                    value={form.guardian_name}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
 
                 <label className="adm-field">
                   Guardian's phone *
-                  <input name="guardian_phone" value={form.guardian_phone}
-                    onChange={updateForm} required />
+                  <input
+                    name="guardian_phone"
+                    value={form.guardian_phone}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
 
                 <label className="adm-field full">
                   Guardian's email
-                  <input type="email" name="guardian_email"
-                    value={form.guardian_email} onChange={updateForm} />
+                  <input
+                    type="email"
+                    name="guardian_email"
+                    value={form.guardian_email}
+                    onChange={updateForm}
+                  />
                 </label>
 
                 <label className="adm-field">
                   Previous school
-                  <input name="previous_school" value={form.previous_school}
-                    onChange={updateForm} />
+                  <input
+                    name="previous_school"
+                    value={form.previous_school}
+                    onChange={updateForm}
+                  />
                 </label>
 
                 <label className="adm-field">
                   Previous class
-                  <input name="previous_class" value={form.previous_class}
-                    onChange={updateForm} />
+                  <input
+                    name="previous_class"
+                    value={form.previous_class}
+                    onChange={updateForm}
+                  />
                 </label>
 
                 <label className="adm-field full">
                   Requested admission class *
-                  <select name="requested_class_id"
-                    value={form.requested_class_id} onChange={updateForm} required>
+                  <select
+                    name="requested_class_id"
+                    value={form.requested_class_id}
+                    onChange={updateForm}
+                    required
+                  >
                     <option value="">Select class</option>
+
                     {classes.map(c => (
                       <option key={c.id} value={c.id}>
                         {c.class_name} {c.stream ? `- ${c.stream}` : ""}
@@ -859,8 +1346,11 @@ export default function Admissions() {
 
                 <label className="adm-field full">
                   Administrator notes
-                  <textarea name="administrator_notes"
-                    value={form.administrator_notes} onChange={updateForm} />
+                  <textarea
+                    name="administrator_notes"
+                    value={form.administrator_notes}
+                    onChange={updateForm}
+                  />
                 </label>
               </div>
 
@@ -868,8 +1358,12 @@ export default function Admissions() {
                 <button className="adm-primary" type="submit" disabled={saving}>
                   {saving ? "Saving..." : "Register Applicant"}
                 </button>
-                <button type="button" className="adm-secondary"
-                  onClick={() => setShowForm(false)}>
+
+                <button
+                  type="button"
+                  className="adm-secondary"
+                  onClick={() => setShowForm(false)}
+                >
                   Cancel
                 </button>
               </div>
@@ -888,6 +1382,7 @@ export default function Admissions() {
                   {selected.application_number}
                 </p>
               </div>
+
               <button className="adm-icon-btn" onClick={() => setSelected(null)}>
                 <X size={19} />
               </button>
@@ -898,28 +1393,41 @@ export default function Admissions() {
             </div>
 
             <h3>Student information</h3>
+
             <div className="adm-detail-grid">
               <div className="adm-detail">
-                <span>Full name</span><strong>{selected.full_name}</strong>
+                <span>Full name</span>
+                <strong>{selected.full_name}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Date of birth</span><strong>{selected.date_of_birth || "Not provided"}</strong>
+                <span>Date of birth</span>
+                <strong>{selected.date_of_birth || "Not provided"}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Gender</span><strong>{selected.gender || "Not provided"}</strong>
+                <span>Gender</span>
+                <strong>{selected.gender || "Not provided"}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Requested class</span><strong>{className(selected.requested_class_id)}</strong>
+                <span>Requested class</span>
+                <strong>{className(selected.requested_class_id)}</strong>
               </div>
+
               <div className="adm-detail">
                 <span>Residence category</span>
                 <strong>{residenceLabel(selected.residence_type)}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Previous school</span><strong>{selected.previous_school || "Not provided"}</strong>
+                <span>Previous school</span>
+                <strong>{selected.previous_school || "Not provided"}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Previous class</span><strong>{selected.previous_class || "Not provided"}</strong>
+                <span>Previous class</span>
+                <strong>{selected.previous_class || "Not provided"}</strong>
               </div>
             </div>
 
@@ -931,6 +1439,7 @@ export default function Admissions() {
                 marginTop: 20
               }}>
                 <h3 style={{ marginTop: 0 }}>Residence category</h3>
+
                 <p style={{ color: "#718078", fontSize: 13 }}>
                   Confirm whether this applicant will be a day or boarding student.
                   Save the selection before approval.
@@ -964,18 +1473,26 @@ export default function Admissions() {
             )}
 
             <h3 style={{ marginTop: 22 }}>Guardian information</h3>
+
             <div className="adm-detail-grid">
               <div className="adm-detail">
-                <span>Guardian name</span><strong>{selected.guardian_name}</strong>
+                <span>Guardian name</span>
+                <strong>{selected.guardian_name}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Phone number</span><strong>{selected.guardian_phone}</strong>
+                <span>Phone number</span>
+                <strong>{selected.guardian_phone}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Email</span><strong>{selected.guardian_email || "Not provided"}</strong>
+                <span>Email</span>
+                <strong>{selected.guardian_email || "Not provided"}</strong>
               </div>
+
               <div className="adm-detail">
-                <span>Address</span><strong>{selected.residential_address || "Not provided"}</strong>
+                <span>Address</span>
+                <strong>{selected.residential_address || "Not provided"}</strong>
               </div>
             </div>
 
@@ -1011,23 +1528,31 @@ export default function Admissions() {
                     <CheckCircle size={17} /> Approve & Admit
                   </button>
 
-                  <button className="adm-danger"
+                  <button
+                    className="adm-danger"
                     disabled={saving}
-                    onClick={() => setRejecting(selected)}>
+                    onClick={() => setRejecting(selected)}
+                  >
                     <XCircle size={17} /> Reject
                   </button>
                 </>
               )}
 
               {selected.status === "approved" && (
-                <button className="adm-primary"
-                  onClick={() => printLetter(selected)}>
-                  <Printer size={17} /> Print Admission Letter
+                <button
+                  className="adm-primary"
+                  disabled={printing}
+                  onClick={() => printLetter(selected)}
+                >
+                  <Printer size={17} />
+                  {printing ? "Preparing Letter..." : "Print Admission Letter"}
                 </button>
               )}
 
-              <button className="adm-secondary"
-                onClick={() => setSelected(null)}>
+              <button
+                className="adm-secondary"
+                onClick={() => setSelected(null)}
+              >
                 Close
               </button>
             </div>
@@ -1040,7 +1565,11 @@ export default function Admissions() {
           <div className="adm-modal" style={{ maxWidth: 480 }}>
             <div className="adm-modal-head">
               <h2>Reject Application</h2>
-              <button className="adm-icon-btn" onClick={() => setRejecting(null)}>
+
+              <button
+                className="adm-icon-btn"
+                onClick={() => setRejecting(null)}
+              >
                 <X size={19} />
               </button>
             </div>
@@ -1060,12 +1589,18 @@ export default function Admissions() {
             </label>
 
             <div className="adm-actions">
-              <button className="adm-danger" disabled={saving}
-                onClick={rejectApplication}>
+              <button
+                className="adm-danger"
+                disabled={saving}
+                onClick={rejectApplication}
+              >
                 {saving ? "Processing..." : "Confirm Rejection"}
               </button>
-              <button className="adm-secondary"
-                onClick={() => setRejecting(null)}>
+
+              <button
+                className="adm-secondary"
+                onClick={() => setRejecting(null)}
+              >
                 Cancel
               </button>
             </div>
