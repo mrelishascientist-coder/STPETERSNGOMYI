@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
+import BulkAssignFees from "../components/BulkAssignFees";
 
 const money = (amount) =>
   `KSh ${Number(amount || 0).toLocaleString("en-KE", {
@@ -110,8 +111,8 @@ export default function Fees() {
     setMessage("");
   };
 
-  async function loadData() {
-    setLoading(true);
+  async function loadData({ silent = false } = {}) {
+    if (!silent) setLoading(true);
     setError("");
 
     try {
@@ -1263,6 +1264,8 @@ export default function Fees() {
       )}
 
       {/* Student Accounts */}
+      {tab === "accounts" && <BulkAssignFees classes={classes} onDone={() => loadData({ silent: true })} />}
+
       {tab === "accounts" && (
         <div className="space-y-4">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">

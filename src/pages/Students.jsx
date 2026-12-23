@@ -644,6 +644,7 @@ export default function Students() {
   const [showClassImport, setShowClassImport] = useState(false);
 
   const [form, setForm] = useState({ ...emptyStudentForm });
+  const [feeCategory, setFeeCategory] = useState("new");
 
   const [classForm, setClassForm] = useState({
     class_name: "",
@@ -759,9 +760,11 @@ export default function Students() {
       photo_url: form.photo_url.trim() || null
     };
 
-    const { error: insertError } = await supabase
+    const { data: created, error: insertError } = await supabase
       .from("students")
-      .insert(payload);
+      .insert(payload)
+      .select("id")
+      .single();
 
     setSaving(false);
 
@@ -774,7 +777,25 @@ export default function Students() {
       return;
     }
 
-    setSuccess(`${name} has been registered successfully.`);
+    let feeNote = "";
+
+    if (feeCategory !== "none") {
+      const { data: fees, error: feeError } = await supabase.rpc("assign_current_fees", {
+        p_school_id: SCHOOL_ID,
+        p_category: feeCategory,
+        p_student_id: created.id,
+        p_dry_run: false
+      });
+
+      feeNote = feeError
+        ? ` Fees were NOT assigned: ${feeError.message}`
+        : fees.count
+          ? ` Fees of KSh ${Number(fees.total).toLocaleString("en-KE")} assigned.`
+          : ` Fees were NOT assigned: ${fees.skipped[0]?.reason || "check the student's status"}.`;
+    }
+
+    setSuccess(`${name} has been registered successfully.${feeNote}`);
+    setFeeCategory("new");
     setForm({ ...emptyStudentForm });
     setShowForm(false);
 
@@ -1560,6 +1581,17 @@ export default function Students() {
                   setForm={setForm}
                   classes={classes}
                 />
+
+                <div className="student-form">
+                  <div className="field">
+                    <label>Charge this term's fees</label>
+                    <select value={feeCategory} onChange={e => setFeeCategory(e.target.value)}>
+                      <option value="new">Yes, as a new student</option>
+                      <option value="continuing">Yes, as a continuing student</option>
+                      <option value="none">No, not now</option>
+                    </select>
+                  </div>
+                </div>
 
                 <div className="biodata-submit">
                   <button
