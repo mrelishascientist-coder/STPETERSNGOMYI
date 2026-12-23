@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Users, UserPlus, Search, RefreshCw, CheckCircle,
-  XCircle, Clock, Printer, Eye, X, GraduationCap,
-  FileText, CalendarDays, Phone, Mail, MapPin
+  XCircle, Clock, Printer, Eye, X, FileText
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
@@ -30,6 +29,7 @@ export default function Admissions() {
     previous_school: "",
     previous_class: "",
     requested_class_id: "",
+    residence_type: "",
     administrator_notes: ""
   };
 
@@ -81,9 +81,14 @@ export default function Admissions() {
   async function submitApplication(e) {
     e.preventDefault();
 
-    if (!form.full_name.trim() || !form.guardian_name.trim() ||
-        !form.guardian_phone.trim()) {
-      alert("Please complete the applicant's name and guardian details.");
+    if (
+      !form.full_name.trim() ||
+      !form.guardian_name.trim() ||
+      !form.guardian_phone.trim() ||
+      !form.residence_type ||
+      !form.requested_class_id
+    ) {
+      alert("Please complete the required fields, including class and residence category.");
       return;
     }
 
@@ -102,7 +107,8 @@ export default function Admissions() {
       guardian_email: form.guardian_email.trim() || null,
       previous_school: form.previous_school.trim() || null,
       previous_class: form.previous_class.trim() || null,
-      requested_class_id: form.requested_class_id || null,
+      requested_class_id: form.requested_class_id,
+      residence_type: form.residence_type,
       administrator_notes: form.administrator_notes.trim() || null,
       created_by: userData?.user?.id || null
     };
@@ -121,10 +127,55 @@ export default function Admissions() {
     alert("Applicant registered successfully.");
     setForm(emptyForm);
     setShowForm(false);
-    loadData();
+    await loadData();
+  }
+
+  async function updateResidenceType() {
+    if (!selected || !selected.residence_type) {
+      alert("Please select Day or Boarding.");
+      return;
+    }
+
+    if (selected.status !== "pending") {
+      alert("Only pending applications can be updated.");
+      return;
+    }
+
+    setSaving(true);
+
+    const { error } = await supabase
+      .from("admission_applications")
+      .update({
+        residence_type: selected.residence_type,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", selected.id)
+      .eq("school_id", SCHOOL_ID)
+      .eq("status", "pending");
+
+    setSaving(false);
+
+    if (error) {
+      alert("Could not update residence category: " + error.message);
+      return;
+    }
+
+    alert("Residence category updated successfully.");
+
+    await loadData();
+
+    setSelected(previous => previous
+      ? { ...previous, residence_type: selected.residence_type }
+      : null
+    );
   }
 
   async function approveApplication(application) {
+    if (!application.residence_type) {
+      alert("Select and save Day or Boarding before approving this application.");
+      return;
+    }
+
     const confirmed = window.confirm(
       `Approve ${application.full_name}?\n\nThis will create a student record in the existing Students register.`
     );
@@ -133,7 +184,7 @@ export default function Admissions() {
 
     setSaving(true);
 
-    const { data, error } = await supabase.rpc(
+    const { error } = await supabase.rpc(
       "approve_admission_application",
       { application_id: application.id }
     );
@@ -204,6 +255,12 @@ export default function Admissions() {
     return classes.find(c => c.id === id)?.class_name || "Not assigned";
   }
 
+  function residenceLabel(value) {
+    if (value === "day") return "Day";
+    if (value === "boarding") return "Boarding";
+    return "Not selected";
+  }
+
   function printLetter(application) {
     const assignedClass = className(application.requested_class_id);
     const printWindow = window.open("", "_blank");
@@ -217,7 +274,7 @@ export default function Admissions() {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Admission Letter - ${application.application_number}</title>
+        <title>Admission Letter - ${escapeHtml(application.application_number)}</title>
         <style>
           body {
             font-family: Arial, sans-serif;
@@ -257,7 +314,7 @@ export default function Admissions() {
         </div>
 
         <div class="reference">
-          <strong>Reference:</strong> ${application.application_number}<br>
+          <strong>Reference:</strong> ${escapeHtml(application.application_number)}<br>
           <strong>Date:</strong> ${new Date().toLocaleDateString()}
         </div>
 
@@ -272,8 +329,9 @@ export default function Admissions() {
 
           <div class="details">
             <p><strong>Student Name:</strong> ${escapeHtml(application.full_name)}</p>
-            <p><strong>Admission Number:</strong> ${application.application_number}</p>
+            <p><strong>Admission Number:</strong> ${escapeHtml(application.application_number)}</p>
             <p><strong>Assigned Class:</strong> ${escapeHtml(assignedClass)}</p>
+            <p><strong>Residence Category:</strong> ${escapeHtml(residenceLabel(application.residence_type))}</p>
             <p><strong>Previous School:</strong> ${escapeHtml(application.previous_school || "Not provided")}</p>
           </div>
 
@@ -443,7 +501,7 @@ export default function Admissions() {
         .adm-table {
           width: 100%;
           border-collapse: collapse;
-          min-width: 720px;
+          min-width: 850px;
         }
         .adm-table th {
           text-align: left;
@@ -471,6 +529,19 @@ export default function Admissions() {
         .admission-status.pending { background: #fff4d9; color: #9a6800; }
         .admission-status.approved { background: #e4f6eb; color: #187343; }
         .admission-status.rejected { background: #fdeaea; color: #b42323; }
+        .adm-residence {
+          display: inline-block;
+          background: #eaf5ef;
+          color: #176b48;
+          border-radius: 20px;
+          padding: 5px 10px;
+          font-size: 11px;
+          font-weight: 700;
+        }
+        .adm-residence.missing {
+          background: #fff4d9;
+          color: #9a6800;
+        }
         .adm-icon-btn {
           border: 1px solid #e1e9e3;
           background: white;
@@ -643,6 +714,7 @@ export default function Admissions() {
                   <th>Applicant</th>
                   <th>Application Reference</th>
                   <th>Requested Class</th>
+                  <th>Residence</th>
                   <th>Date Registered</th>
                   <th>Status</th>
                   <th>Action</th>
@@ -659,6 +731,11 @@ export default function Admissions() {
                     </td>
                     <td>{application.application_number}</td>
                     <td>{className(application.requested_class_id)}</td>
+                    <td>
+                      <span className={`adm-residence ${application.residence_type ? "" : "missing"}`}>
+                        {residenceLabel(application.residence_type)}
+                      </span>
+                    </td>
                     <td>{new Date(application.created_at).toLocaleDateString()}</td>
                     <td>{statusBadge(application.status)}</td>
                     <td>
@@ -718,6 +795,20 @@ export default function Admissions() {
                 </label>
 
                 <label className="adm-field full">
+                  Residence category *
+                  <select
+                    name="residence_type"
+                    value={form.residence_type}
+                    onChange={updateForm}
+                    required
+                  >
+                    <option value="">Select residence category</option>
+                    <option value="day">Day Student</option>
+                    <option value="boarding">Boarding Student</option>
+                  </select>
+                </label>
+
+                <label className="adm-field full">
                   Residential address
                   <input name="residential_address"
                     value={form.residential_address} onChange={updateForm} />
@@ -754,9 +845,9 @@ export default function Admissions() {
                 </label>
 
                 <label className="adm-field full">
-                  Requested admission class
+                  Requested admission class *
                   <select name="requested_class_id"
-                    value={form.requested_class_id} onChange={updateForm}>
+                    value={form.requested_class_id} onChange={updateForm} required>
                     <option value="">Select class</option>
                     {classes.map(c => (
                       <option key={c.id} value={c.id}>
@@ -821,12 +912,56 @@ export default function Admissions() {
                 <span>Requested class</span><strong>{className(selected.requested_class_id)}</strong>
               </div>
               <div className="adm-detail">
+                <span>Residence category</span>
+                <strong>{residenceLabel(selected.residence_type)}</strong>
+              </div>
+              <div className="adm-detail">
                 <span>Previous school</span><strong>{selected.previous_school || "Not provided"}</strong>
               </div>
               <div className="adm-detail">
                 <span>Previous class</span><strong>{selected.previous_class || "Not provided"}</strong>
               </div>
             </div>
+
+            {selected.status === "pending" && (
+              <div style={{
+                background: "#f7faf8",
+                padding: 16,
+                borderRadius: 10,
+                marginTop: 20
+              }}>
+                <h3 style={{ marginTop: 0 }}>Residence category</h3>
+                <p style={{ color: "#718078", fontSize: 13 }}>
+                  Confirm whether this applicant will be a day or boarding student.
+                  Save the selection before approval.
+                </p>
+
+                <label className="adm-field">
+                  Select residence category
+                  <select
+                    value={selected.residence_type || ""}
+                    onChange={e => setSelected(previous => ({
+                      ...previous,
+                      residence_type: e.target.value
+                    }))}
+                  >
+                    <option value="">Select residence category</option>
+                    <option value="day">Day Student</option>
+                    <option value="boarding">Boarding Student</option>
+                  </select>
+                </label>
+
+                <div className="adm-actions">
+                  <button
+                    className="adm-primary"
+                    disabled={saving || !selected.residence_type}
+                    onClick={updateResidenceType}
+                  >
+                    {saving ? "Saving..." : "Save Residence Category"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <h3 style={{ marginTop: 22 }}>Guardian information</h3>
             <div className="adm-detail-grid">
@@ -868,12 +1003,16 @@ export default function Admissions() {
             <div className="adm-actions">
               {selected.status === "pending" && (
                 <>
-                  <button className="adm-primary" disabled={saving}
-                    onClick={() => approveApplication(selected)}>
+                  <button
+                    className="adm-primary"
+                    disabled={saving || !selected.residence_type}
+                    onClick={() => approveApplication(selected)}
+                  >
                     <CheckCircle size={17} /> Approve & Admit
                   </button>
 
                   <button className="adm-danger"
+                    disabled={saving}
                     onClick={() => setRejecting(selected)}>
                     <XCircle size={17} /> Reject
                   </button>
