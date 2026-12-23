@@ -20,6 +20,7 @@ import {
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import BulkAssignFees from "../components/BulkAssignFees";
+import "./Fees.css";
 
 const money = (amount) =>
   `KSh ${Number(amount || 0).toLocaleString("en-KE", {
@@ -986,7 +987,7 @@ export default function Fees() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[350px] items-center justify-center">
+      <div className="fees-ui flex min-h-[350px] items-center justify-center">
         <RefreshCw className="animate-spin text-blue-600" size={28} />
         <span className="ml-3 text-sm text-slate-500">
           Loading school fees...
@@ -996,7 +997,7 @@ export default function Fees() {
   }
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="fees-ui space-y-6 pb-10">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
