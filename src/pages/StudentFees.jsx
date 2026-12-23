@@ -12,6 +12,7 @@ import {
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
+import PayWithMpesa from "../components/PayWithMpesa";
 
 const money = amount =>
   new Intl.NumberFormat("en-KE", {
@@ -40,13 +41,13 @@ export default function StudentFees() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadFees() {
+  async function loadFees({ silent = false } = {}) {
     if (!student?.id) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError("");
 
     try {
@@ -195,7 +196,7 @@ export default function StudentFees() {
         <h2>Unable to load school fees</h2>
         <p>{error}</p>
 
-        <button onClick={loadFees}>
+        <button onClick={() => loadFees()}>
           <RefreshCw size={16} /> Try again
         </button>
       </div>
@@ -251,7 +252,7 @@ export default function StudentFees() {
           </p>
         </div>
 
-        <button onClick={loadFees}>
+        <button onClick={() => loadFees()}>
           <RefreshCw size={16} /> Refresh
         </button>
       </div>
@@ -427,6 +428,13 @@ export default function StudentFees() {
                   </span>
                 )}
               </div>
+
+              <PayWithMpesa
+                accountId={account.id}
+                balance={outstanding}
+                defaultPhone={student.parent_guardian_phone}
+                onPaid={() => loadFees({ silent: true })}
+              />
 
             </div>
 

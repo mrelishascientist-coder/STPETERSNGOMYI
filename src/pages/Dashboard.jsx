@@ -36,6 +36,7 @@ import Fees from "./Fees";
 import Finance from "./Finance";
 import Reports from "./Reports";
 import SettingsPage from "./Settings";
+import StudentFees from "./StudentFees";
 import Students from "./Students";
 import UserManagement from "./UserManagement";
 
@@ -91,6 +92,7 @@ const STUDENT_SECTIONS = [
   OVERVIEW,
   { name: "My Results", icon: GraduationCap, always: true, view: Academics },
   { name: "My Assignments", icon: BookOpen, permissions: ["assignments.view"], view: Assignments },
+  { name: "My Fees", icon: Receipt, always: true, view: StudentFees },
   { name: "My Finances", icon: Wallet, always: true, view: Finance },
   ANNOUNCEMENTS
 ];
