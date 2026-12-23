@@ -17,7 +17,9 @@ import {
   UserPlus,
   X,
   ChevronRight,
-  School
+  School,
+  Receipt,
+  ClipboardList
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
@@ -34,6 +36,49 @@ import SettingsPage from "./Settings";
 import UserManagement from "./UserManagement";
 import Discipline from "./Discipline";
 import Admissions from "./Admissions";
+
+// TEMPORARY PLACEHOLDERS.
+// We will replace these with the completed modules next.
+
+function Fees() {
+  return (
+    <div style={{
+      background: "#fff",
+      borderRadius: "16px",
+      padding: "30px",
+      border: "1px solid #e5eaf1"
+    }}>
+      <Receipt size={35} color="#2563eb" />
+      <h2>School Fees Management</h2>
+      <p style={{ color: "#64748b" }}>
+        Manage fee structures, student fee accounts, payments and receipts.
+      </p>
+      <p style={{ color: "#94a3b8" }}>
+        Module under development.
+      </p>
+    </div>
+  );
+}
+
+function BoardingRequirements() {
+  return (
+    <div style={{
+      background: "#fff",
+      borderRadius: "16px",
+      padding: "30px",
+      border: "1px solid #e5eaf1"
+    }}>
+      <ClipboardList size={35} color="#2563eb" />
+      <h2>Boarding Requirements</h2>
+      <p style={{ color: "#64748b" }}>
+        Manage boarding requirements and track items submitted by students.
+      </p>
+      <p style={{ color: "#94a3b8" }}>
+        Module under development.
+      </p>
+    </div>
+  );
+}
 
 // STAFF MODULES
 const staffSections = [
@@ -62,6 +107,12 @@ const staffSections = [
     view: Finance
   },
   {
+    name: "School Fees",
+    icon: Receipt,
+    permission: "fees.view",
+    view: Fees
+  },
+  {
     name: "Academics",
     icon: GraduationCap,
     permission: "academics.view",
@@ -78,6 +129,12 @@ const staffSections = [
     icon: BedDouble,
     permissions: ["boarding.view", "welfare.view"],
     view: Boarding
+  },
+  {
+    name: "Boarding Requirements",
+    icon: ClipboardList,
+    permission: "boarding_requirements.view",
+    view: BoardingRequirements
   },
   {
     name: "Discipline",
@@ -168,7 +225,6 @@ export default function Dashboard() {
     ? studentSections
     : staffSections;
 
-  // CHECK MODULE ACCESS
   const canSee = section => {
     if (section.always || role === "admin") {
       return true;
@@ -189,14 +245,12 @@ export default function Dashboard() {
 
   const visible = sections.filter(canSee);
 
-  // RESET ACTIVE PAGE IF ACCESS CHANGES
   useEffect(() => {
     if (!visible.some(section => section.name === active)) {
       setActive("Overview");
     }
   }, [active, role, visible.length]);
 
-  // OPEN MODULE
   const open = name => {
     setActive(name);
     setMenuOpen(false);
@@ -215,13 +269,9 @@ export default function Dashboard() {
     await signOut();
   };
 
-  // DASHBOARD OVERVIEW
   const Overview = () => (
     <div style={{ paddingBottom: "30px" }}>
-
-      <div style={{
-        marginBottom: "28px"
-      }}>
+      <div style={{ marginBottom: "28px" }}>
         <h1 style={{
           fontSize: "27px",
           fontWeight: "800",
@@ -246,7 +296,6 @@ export default function Dashboard() {
         gap: "18px",
         marginBottom: "30px"
       }}>
-
         {visible
           .filter(section => section.name !== "Overview")
           .map(section => {
@@ -270,8 +319,7 @@ export default function Dashboard() {
                   boxShadow: "0 2px 8px rgba(15,23,42,0.04)"
                 }}
                 onMouseEnter={e => {
-                  e.currentTarget.style.transform =
-                    "translateY(-3px)";
+                  e.currentTarget.style.transform = "translateY(-3px)";
                   e.currentTarget.style.boxShadow =
                     "0 8px 20px rgba(15,23,42,0.09)";
                 }}
@@ -313,10 +361,7 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <ChevronRight
-                  size={18}
-                  color="#94a3b8"
-                />
+                <ChevronRight size={18} color="#94a3b8" />
               </button>
             );
           })}
@@ -361,14 +406,12 @@ export default function Dashboard() {
           </p>
         </div>
       </div>
-
     </div>
   );
 
   return (
     <div className="app-shell">
 
-      {/* MOBILE OVERLAY */}
       {menuOpen && (
         <div
           onClick={() => setMenuOpen(false)}
@@ -381,7 +424,6 @@ export default function Dashboard() {
         />
       )}
 
-      {/* SIDEBAR */}
       <aside
         className={`app-sidebar ${menuOpen ? "open" : ""}`}
         style={{
@@ -395,7 +437,6 @@ export default function Dashboard() {
           zIndex: 100
         }}
       >
-
         <div style={{
           padding: "24px 20px",
           borderBottom: "1px solid rgba(255,255,255,0.1)",
@@ -403,7 +444,6 @@ export default function Dashboard() {
           alignItems: "center",
           justifyContent: "space-between"
         }}>
-
           <div style={{
             display: "flex",
             alignItems: "center",
@@ -451,16 +491,13 @@ export default function Dashboard() {
           >
             <X size={20} />
           </button>
-
         </div>
 
-        {/* NAVIGATION */}
         <nav style={{
           padding: "18px 12px",
           flex: 1,
           overflowY: "auto"
         }}>
-
           <div style={{
             color: "#6b7280",
             fontSize: "10px",
@@ -491,9 +528,7 @@ export default function Dashboard() {
                   cursor: "pointer",
                   textAlign: "left",
                   color: selected ? "#ffffff" : "#cbd5e1",
-                  background: selected
-                    ? "#2563eb"
-                    : "transparent",
+                  background: selected ? "#2563eb" : "transparent",
                   fontWeight: selected ? "700" : "500",
                   fontSize: "13px",
                   transition: "0.2s"
@@ -505,21 +540,16 @@ export default function Dashboard() {
                   {section.name}
                 </span>
 
-                {selected && (
-                  <ChevronRight size={16} />
-                )}
+                {selected && <ChevronRight size={16} />}
               </button>
             );
           })}
-
         </nav>
 
-        {/* USER PROFILE AND LOGOUT */}
         <div style={{
           padding: "18px 15px",
           borderTop: "1px solid rgba(255,255,255,0.1)"
         }}>
-
           <div style={{
             marginBottom: "15px",
             display: "flex",
@@ -540,10 +570,7 @@ export default function Dashboard() {
               {firstName.charAt(0).toUpperCase()}
             </div>
 
-            <div style={{
-              minWidth: 0,
-              flex: 1
-            }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{
                 fontWeight: "700",
                 fontSize: "13px",
@@ -585,15 +612,10 @@ export default function Dashboard() {
             <LogOut size={17} />
             Sign Out
           </button>
-
         </div>
-
       </aside>
 
-      {/* MAIN AREA */}
       <main className="app-main">
-
-        {/* TOPBAR */}
         <header
           className="app-topbar"
           style={{
@@ -609,13 +631,11 @@ export default function Dashboard() {
             zIndex: 50
           }}
         >
-
           <div style={{
             display: "flex",
             alignItems: "center",
             gap: "14px"
           }}>
-
             <button
               onClick={() => setMenuOpen(!menuOpen)}
               style={{
@@ -647,7 +667,6 @@ export default function Dashboard() {
                 School Management System
               </div>
             </div>
-
           </div>
 
           <div style={{
@@ -655,9 +674,7 @@ export default function Dashboard() {
             alignItems: "center",
             gap: "10px"
           }}>
-            <div style={{
-              textAlign: "right"
-            }}>
+            <div style={{ textAlign: "right" }}>
               <div style={{
                 color: "#334155",
                 fontWeight: "700",
@@ -689,10 +706,8 @@ export default function Dashboard() {
               {firstName.charAt(0).toUpperCase()}
             </div>
           </div>
-
         </header>
 
-        {/* PAGE CONTENT */}
         <div
           className="app-content"
           style={{
@@ -701,7 +716,6 @@ export default function Dashboard() {
             background: "#f8fafc"
           }}
         >
-
           {active === "Overview" ? (
             <Overview />
           ) : View ? (
@@ -709,12 +723,9 @@ export default function Dashboard() {
           ) : (
             <Overview />
           )}
-
         </div>
-
       </main>
 
-      {/* RESPONSIVE STYLES */}
       <style>{`
         .app-shell {
           display: flex;
@@ -762,7 +773,6 @@ export default function Dashboard() {
           }
         }
       `}</style>
-
     </div>
   );
 }
