@@ -80,7 +80,7 @@ export default function Dashboard() {
   function canSeeSection(section) {
     if (section.name === "Overview") return true;
 
-    // Student modules are shown independently of staff permissions.
+    // Students see their own portal modules.
     if (isStudent) return true;
 
     if (section.permission) {
@@ -110,10 +110,12 @@ export default function Dashboard() {
   }
 
   function renderModule() {
-    // Student workspace
+    // STUDENT PORTAL
     if (isStudent) {
       switch (active) {
         case "My Results":
+          return <Reports />;
+
         case "My Report Cards":
           return <Reports />;
 
@@ -139,7 +141,7 @@ export default function Dashboard() {
       }
     }
 
-    // Staff workspace
+    // STAFF PORTAL
     switch (active) {
       case "Students":
         return <Students />;
@@ -275,7 +277,7 @@ export default function Dashboard() {
 
                   <p className="muted">
                     {isStudent
-                      ? "Access your academic information, school fees and school updates."
+                      ? "Access your academic information and school updates."
                       : "Welcome to your school workspace."}
                   </p>
                 </div>
@@ -300,7 +302,7 @@ export default function Dashboard() {
 
                   <p>
                     {isStudent
-                      ? "Your academic progress, assignments, school fees and announcements are available here."
+                      ? "Your academic progress, assignments and school announcements are available here."
                       : "Your school workspace is ready. Choose an authorised module below."}
                   </p>
                 </div>
