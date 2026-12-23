@@ -15,6 +15,7 @@ import ClassMarksImport from "./ClassMarksImport";
 import { fetchAll } from "../lib/fetchAll";
 import { CatsManager, StudentCats, Transcript } from "./AcademicExtras";
 import { printDocument } from "../lib/document";
+import "./Academics.css";
 
 const tabs = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -202,7 +203,7 @@ function StudentResults({ student, exams, subjects, marks }) {
   );
 }
 
-export default function Academics() {
+function Academics() {
   const auth = useAuth();
   const user = auth?.user;
   const role = auth?.role || auth?.profile?.role || "";
@@ -1824,6 +1825,14 @@ export default function Academics() {
           <button className={`${buttonClass} mt-5 w-full`} disabled={saving} onClick={saveMark}><Save size={16} /> Save mark</button>
         </Modal>
       )}
+    </div>
+  );
+}
+
+export default function AcademicsPage() {
+  return (
+    <div className="acad-ui">
+      <Academics />
     </div>
   );
 }
