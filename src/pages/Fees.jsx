@@ -13,9 +13,9 @@ import {
   Eye,
   Save,
   Trash2,
-  ChevronDown,
   AlertCircle,
   FileText,
+  Archive,
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
@@ -33,7 +33,19 @@ const buttonPrimary =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50";
 
 const buttonSecondary =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
 
 export default function Fees() {
   const [tab, setTab] = useState("structures");
@@ -202,24 +214,24 @@ export default function Fees() {
   }
 
   const getClassName = (id) =>
-    classes.find((c) => c.id === id)?.class_name || "Unknown class";
+    classes.find((item) => item.id === id)?.class_name || "Unknown class";
 
   const getYearName = (id) =>
-    years.find((y) => y.id === id)?.year_name || "Unknown year";
+    years.find((item) => item.id === id)?.year_name || "Unknown year";
 
   const getTermName = (id) =>
-    terms.find((t) => t.id === id)?.term_name || "Unknown term";
+    terms.find((item) => item.id === id)?.term_name || "Unknown term";
 
-  const getStudent = (id) => students.find((s) => s.id === id);
+  const getStudent = (id) => students.find((item) => item.id === id);
 
   const getStudentName = (id) =>
     getStudent(id)?.full_name || "Unknown student";
 
   const getStructure = (id) =>
-    structures.find((s) => s.id === id);
+    structures.find((item) => item.id === id);
 
   const getAccountPayments = (accountId) =>
-    payments.filter((p) => p.fee_account_id === accountId);
+    payments.filter((payment) => payment.fee_account_id === accountId);
 
   const getPaidAmount = (accountId) =>
     getAccountPayments(accountId).reduce(
@@ -228,7 +240,10 @@ export default function Fees() {
     );
 
   const getBalance = (account) =>
-    Math.max(0, Number(account.total_due || 0) - getPaidAmount(account.id));
+    Math.max(
+      0,
+      Number(account?.total_due || 0) - getPaidAmount(account?.id)
+    );
 
   const getStructureItems = (structureId) =>
     items.filter((item) => item.fee_structure_id === structureId);
@@ -302,19 +317,31 @@ export default function Fees() {
     setShowStructureModal(true);
   }
 
+  const structureIsEditable =
+    selectedStructure?.status === "draft";
+
   async function saveStructureItems() {
     if (!selectedStructure) return;
+
+    if (selectedStructure.status !== "draft") {
+      fail("Only draft fee structures can be edited.");
+      return;
+    }
 
     setSaving(true);
     setError("");
 
     try {
       for (const item of editingItems) {
-        if (!item.item_name.trim()) {
+        if (!item.item_name?.trim()) {
           throw new Error("Every fee item must have a name.");
         }
 
-        if (Number(item.amount) < 0 || item.amount === "") {
+        if (
+          item.amount === "" ||
+          !Number.isFinite(Number(item.amount)) ||
+          Number(item.amount) < 0
+        ) {
           throw new Error("Enter a valid amount for every fee item.");
         }
 
@@ -359,13 +386,21 @@ export default function Fees() {
   }
 
   async function addFeeItem() {
+    if (!selectedStructure || selectedStructure.status !== "draft") {
+      fail("Only draft fee structures can be edited.");
+      return;
+    }
+
     if (!newItemName.trim() || newItemAmount === "") {
       fail("Enter the fee item name and amount.");
       return;
     }
 
-    if (Number(newItemAmount) < 0) {
-      fail("Amount cannot be negative.");
+    if (
+      !Number.isFinite(Number(newItemAmount)) ||
+      Number(newItemAmount) < 0
+    ) {
+      fail("Enter a valid fee amount.");
       return;
     }
 
@@ -402,6 +437,11 @@ export default function Fees() {
   }
 
   async function deleteFeeItem(item) {
+    if (!selectedStructure || selectedStructure.status !== "draft") {
+      fail("Only draft fee structures can be edited.");
+      return;
+    }
+
     if (!window.confirm(`Delete "${item.item_name}" from this structure?`)) {
       return;
     }
@@ -434,14 +474,33 @@ export default function Fees() {
   }
 
   async function changeStructureStatus(structure, newStatus) {
-    const message =
-      newStatus === "published"
-        ? "Publish this fee structure? It will become available for student account assignment."
-        : newStatus === "archived"
-        ? "Archive this fee structure?"
-        : "Return this fee structure to draft?";
+    if (structure.status === "archived") {
+      fail("Archived fee structures cannot be changed.");
+      return;
+    }
 
-    if (!window.confirm(message)) return;
+    if (
+      newStatus === "published" &&
+      structure.status !== "draft"
+    ) {
+      fail("Only draft structures can be published.");
+      return;
+    }
+
+    if (
+      newStatus === "archived" &&
+      structure.status !== "published"
+    ) {
+      fail("Only published structures can be archived.");
+      return;
+    }
+
+    const confirmation =
+      newStatus === "published"
+        ? "Publish this fee structure? It will become available for student fee account assignment."
+        : "Archive this fee structure? It will no longer be available for new student assignments.";
+
+    if (!window.confirm(confirmation)) return;
 
     setSaving(true);
 
@@ -476,13 +535,39 @@ export default function Fees() {
       fee_structure_id: "",
       student_category: "new",
     });
+
     setShowAssignModal(true);
   }
 
   const selectedAssignStudent = getStudent(assignForm.student_id);
+
   const selectedAssignStructure = getStructure(
     assignForm.fee_structure_id
   );
+
+  const availableAssignStructures = structures.filter((structure) => {
+    if (
+      structure.student_category !== assignForm.student_category
+    ) {
+      return false;
+    }
+
+    if (
+      selectedAssignStudent &&
+      structure.class_id !== selectedAssignStudent.class_id
+    ) {
+      return false;
+    }
+
+    if (
+      selectedAssignStudent?.residence_type &&
+      structure.residence_type !== selectedAssignStudent.residence_type
+    ) {
+      return false;
+    }
+
+    return true;
+  });
 
   async function assignFeeAccount(event) {
     event.preventDefault();
@@ -505,16 +590,13 @@ export default function Fees() {
       return;
     }
 
-    if (student.class_id !== structure.class_id) {
-      fail("The fee structure does not match the student's class.");
+    if (structure.student_category !== assignForm.student_category) {
+      fail("The student category does not match the fee structure.");
       return;
     }
 
-    if (
-      student.residence_type &&
-      student.residence_type !== structure.residence_type
-    ) {
-      fail("The fee structure does not match the student's residence type.");
+    if (student.class_id !== structure.class_id) {
+      fail("The fee structure does not match the student's class.");
       return;
     }
 
@@ -538,7 +620,7 @@ export default function Fees() {
     setSaving(true);
 
     try {
-      const { data: existing } = await supabase
+      const { data: existing, error: existingError } = await supabase
         .from("student_fee_accounts")
         .select("id")
         .eq("school_id", SCHOOL_ID)
@@ -547,20 +629,25 @@ export default function Fees() {
         .eq("term_id", structure.term_id)
         .maybeSingle();
 
+      if (existingError) throw existingError;
+
       if (existing) {
         throw new Error(
           "This student already has a fee account for this academic year and term."
         );
       }
 
-      const totalDue = structureItems.reduce((sum, item) => {
-        // One-off charges are included only for new students.
-        if (item.is_one_off && assignForm.student_category !== "new") {
-          return sum;
-        }
+      const applicableItems = structureItems.filter(
+        (item) =>
+          !(item.is_one_off && assignForm.student_category !== "new")
+      );
 
-        return sum + Number(item.amount || 0);
-      }, 0);
+      const totalDue = applicableItems.reduce(
+        (sum, item) => sum + Number(item.amount || 0),
+        0
+      );
+
+      const { data: authData } = await supabase.auth.getUser();
 
       const { data: account, error: accountError } = await supabase
         .from("student_fee_accounts")
@@ -575,34 +662,28 @@ export default function Fees() {
           residence_type: student.residence_type,
           total_due: totalDue,
           status: "open",
-          assigned_by: (await supabase.auth.getUser()).data.user?.id,
+          assigned_by: authData.user?.id,
         })
         .select()
         .single();
 
       if (accountError) throw accountError;
 
-      const snapshots = structureItems
-        .filter(
-          (item) =>
-            !(item.is_one_off && assignForm.student_category !== "new")
-        )
-        .map((item) => ({
-          school_id: SCHOOL_ID,
-          fee_account_id: account.id,
-          source_fee_item_id: item.id,
-          item_name: item.item_name,
-          amount: Number(item.amount),
-          is_one_off: Boolean(item.is_one_off),
-          sort_order: Number(item.sort_order || 0),
-        }));
+      const snapshots = applicableItems.map((item) => ({
+        school_id: SCHOOL_ID,
+        fee_account_id: account.id,
+        source_fee_item_id: item.id,
+        item_name: item.item_name,
+        amount: Number(item.amount),
+        is_one_off: Boolean(item.is_one_off),
+        sort_order: Number(item.sort_order || 0),
+      }));
 
       const { error: snapshotError } = await supabase
         .from("student_fee_account_items")
         .insert(snapshots);
 
       if (snapshotError) {
-        // Remove the incomplete account if its item snapshots fail.
         await supabase
           .from("student_fee_accounts")
           .delete()
@@ -631,6 +712,7 @@ export default function Fees() {
       reference_number: "",
       notes: "",
     });
+
     setShowPaymentModal(true);
   }
 
@@ -687,6 +769,7 @@ export default function Fees() {
       if (paymentError) throw paymentError;
 
       const newBalance = balance - amount;
+      let statusWarning = "";
 
       if (newBalance <= 0) {
         const { error: statusError } = await supabase
@@ -695,13 +778,19 @@ export default function Fees() {
           .eq("id", account.id)
           .eq("school_id", SCHOOL_ID);
 
-        if (statusError) throw statusError;
+        if (statusError) {
+          console.error("Account status update warning:", statusError);
+          statusWarning =
+            " The payment was saved, but the account status could not be updated automatically.";
+        }
       }
 
       setShowPaymentModal(false);
-      await loadData();
       setReceiptPayment(payment);
-      notify("Payment recorded successfully.");
+
+      await loadData();
+
+      notify(`Payment recorded successfully.${statusWarning}`);
     } catch (err) {
       console.error(err);
       fail(err.message || "Could not record payment.");
@@ -720,32 +809,105 @@ export default function Fees() {
     const content = `
       <html>
       <head>
-        <title>Fee Receipt ${payment.receipt_number}</title>
+        <title>Fee Receipt ${escapeHtml(payment.receipt_number)}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 40px; color: #111827; }
-          .receipt { max-width: 650px; margin: auto; border: 1px solid #ddd; padding: 35px; }
-          h1 { text-align: center; margin-bottom: 5px; }
-          .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
-          .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
-          .amount { font-size: 24px; font-weight: bold; text-align: center; margin: 30px 0; }
-          .footer { margin-top: 40px; text-align: center; color: #666; font-size: 12px; }
+          body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+            color: #111827;
+          }
+          .receipt {
+            max-width: 650px;
+            margin: auto;
+            border: 1px solid #ddd;
+            padding: 35px;
+          }
+          h1 {
+            text-align: center;
+            margin-bottom: 5px;
+          }
+          .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+          }
+          .row {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+          }
+          .amount {
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            margin: 30px 0;
+          }
+          .footer {
+            margin-top: 40px;
+            text-align: center;
+            color: #666;
+            font-size: 12px;
+          }
         </style>
       </head>
       <body>
         <div class="receipt">
           <h1>ST. PETERS NGONYI</h1>
           <div class="subtitle">SCHOOL FEES PAYMENT RECEIPT</div>
-          <div class="row"><span>Receipt Number</span><strong>${payment.receipt_number}</strong></div>
-          <div class="row"><span>Date</span><strong>${new Date(payment.paid_at).toLocaleString()}</strong></div>
-          <div class="row"><span>Student</span><strong>${student?.full_name || ""}</strong></div>
-          <div class="row"><span>Admission Number</span><strong>${student?.admission_number || ""}</strong></div>
-          <div class="row"><span>Class</span><strong>${account ? getClassName(account.class_id) : ""}</strong></div>
-          <div class="row"><span>Payment Method</span><strong>${payment.payment_method}</strong></div>
-          <div class="row"><span>Reference</span><strong>${payment.reference_number || "-"}</strong></div>
+
+          <div class="row">
+            <span>Receipt Number</span>
+            <strong>${escapeHtml(payment.receipt_number)}</strong>
+          </div>
+
+          <div class="row">
+            <span>Date</span>
+            <strong>${escapeHtml(
+              payment.paid_at
+                ? new Date(payment.paid_at).toLocaleString()
+                : "-"
+            )}</strong>
+          </div>
+
+          <div class="row">
+            <span>Student</span>
+            <strong>${escapeHtml(student?.full_name || "")}</strong>
+          </div>
+
+          <div class="row">
+            <span>Admission Number</span>
+            <strong>${escapeHtml(student?.admission_number || "")}</strong>
+          </div>
+
+          <div class="row">
+            <span>Class</span>
+            <strong>${escapeHtml(
+              account ? getClassName(account.class_id) : ""
+            )}</strong>
+          </div>
+
+          <div class="row">
+            <span>Payment Method</span>
+            <strong>${escapeHtml(payment.payment_method)}</strong>
+          </div>
+
+          <div class="row">
+            <span>Reference</span>
+            <strong>${escapeHtml(payment.reference_number || "-")}</strong>
+          </div>
+
           <div class="amount">${money(payment.amount)}</div>
-          <div class="footer">Thank you. Keep this receipt for your records.</div>
+
+          <div class="footer">
+            Thank you. Keep this receipt for your records.
+          </div>
         </div>
-        <script>window.onload = () => window.print();</script>
+
+        <script>
+          window.onload = () => window.print();
+        </script>
       </body>
       </html>
     `;
@@ -789,6 +951,7 @@ export default function Fees() {
               <p className="mt-1 text-xs text-slate-400">{detail}</p>
             )}
           </div>
+
           <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
             <Icon size={22} />
           </div>
@@ -841,9 +1004,11 @@ export default function Fees() {
               Financial Administration
             </span>
           </div>
+
           <h1 className="mt-2 text-2xl font-bold text-slate-900">
             School Fees Management
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Manage school fee structures, student accounts, payments and receipts.
           </p>
@@ -862,6 +1027,7 @@ export default function Fees() {
       {/* Notice */}
       <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
         <AlertCircle size={21} className="shrink-0" />
+
         <div>
           <p className="text-sm font-bold">Proposed fee structure</p>
           <p className="mt-1 text-xs leading-5">
@@ -894,18 +1060,21 @@ export default function Fees() {
           value={stats.structures}
           detail="All registered structures"
         />
+
         <StatCard
           icon={Users}
           label="Student Accounts"
           value={stats.accounts}
           detail="Assigned fee accounts"
         />
+
         <StatCard
           icon={Wallet}
           label="Total Payments"
           value={money(stats.totalPaid)}
           detail="Payments received"
         />
+
         <StatCard
           icon={Clock}
           label="Outstanding Balance"
@@ -947,6 +1116,7 @@ export default function Fees() {
               <h2 className="text-lg font-bold text-slate-900">
                 Fee Structures
               </h2>
+
               <p className="text-sm text-slate-500">
                 Manage proposed charges by class, year, term and student category.
               </p>
@@ -958,6 +1128,7 @@ export default function Fees() {
                   size={17}
                   className="absolute left-3 top-3 text-slate-400"
                 />
+
                 <input
                   className={`${inputClass} pl-9`}
                   placeholder="Search structures..."
@@ -1001,6 +1172,7 @@ export default function Fees() {
                         <p className="font-semibold text-slate-900">
                           {structure.structure_name}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {getClassName(structure.class_id)} ·{" "}
                           {getYearName(structure.academic_year_id)} ·{" "}
@@ -1033,7 +1205,11 @@ export default function Fees() {
                           <button
                             onClick={() => openEditStructure(structure)}
                             className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                            title="Edit fee items"
+                            title={
+                              structure.status === "draft"
+                                ? "Edit fee items"
+                                : "View fee items"
+                            }
                           >
                             <Eye size={16} />
                           </button>
@@ -1043,6 +1219,7 @@ export default function Fees() {
                               onClick={() =>
                                 changeStructureStatus(structure, "published")
                               }
+                              disabled={saving}
                               className="rounded-lg bg-green-50 p-2 text-green-700 hover:bg-green-100"
                               title="Publish structure"
                             >
@@ -1053,12 +1230,13 @@ export default function Fees() {
                           {structure.status === "published" && (
                             <button
                               onClick={() =>
-                                changeStructureStatus(structure, "draft")
+                                changeStructureStatus(structure, "archived")
                               }
+                              disabled={saving}
                               className="rounded-lg bg-amber-50 p-2 text-amber-700 hover:bg-amber-100"
-                              title="Return to draft"
+                              title="Archive structure"
                             >
-                              <Clock size={16} />
+                              <Archive size={16} />
                             </button>
                           )}
                         </div>
@@ -1091,6 +1269,7 @@ export default function Fees() {
               <h2 className="text-lg font-bold text-slate-900">
                 Student Fee Accounts
               </h2>
+
               <p className="text-sm text-slate-500">
                 Assign published fee structures and monitor student balances.
               </p>
@@ -1108,6 +1287,7 @@ export default function Fees() {
                 size={17}
                 className="absolute left-3 top-3 text-slate-400"
               />
+
               <input
                 className={`${inputClass} pl-9`}
                 placeholder="Search student or admission number..."
@@ -1153,6 +1333,7 @@ export default function Fees() {
                           <p className="font-semibold text-slate-900">
                             {getStudentName(account.student_id)}
                           </p>
+
                           <p className="mt-1 text-xs text-slate-500">
                             {getStudent(account.student_id)?.admission_number}
                           </p>
@@ -1231,6 +1412,7 @@ export default function Fees() {
             <h2 className="text-lg font-bold text-slate-900">
               Payment Records
             </h2>
+
             <p className="text-sm text-slate-500">
               Review payments received and print receipts.
             </p>
@@ -1309,19 +1491,23 @@ export default function Fees() {
         </div>
       )}
 
-      {/* Edit Fee Structure Modal */}
+      {/* Fee Structure Modal */}
       {showStructureModal && selectedStructure && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3">
           <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl">
             <div className="sticky top-0 flex items-center justify-between border-b bg-white p-5">
               <div>
                 <h3 className="font-bold text-slate-900">
-                  Edit Fee Structure
+                  {structureIsEditable
+                    ? "Edit Fee Structure"
+                    : "View Fee Structure"}
                 </h3>
+
                 <p className="mt-1 text-xs text-slate-500">
                   {selectedStructure.structure_name}
                 </p>
               </div>
+
               <button
                 onClick={() => setShowStructureModal(false)}
                 className="rounded-lg p-2 hover:bg-slate-100"
@@ -1336,22 +1522,42 @@ export default function Fees() {
                   <strong>Class:</strong>{" "}
                   {getClassName(selectedStructure.class_id)}
                 </p>
+
+                <p className="mt-1">
+                  <strong>Academic year:</strong>{" "}
+                  {getYearName(selectedStructure.academic_year_id)}
+                </p>
+
+                <p className="mt-1">
+                  <strong>Term:</strong>{" "}
+                  {getTermName(selectedStructure.term_id)}
+                </p>
+
                 <p className="mt-1">
                   <strong>Category:</strong>{" "}
                   <span className="capitalize">
                     {selectedStructure.student_category}
                   </span>
                 </p>
+
                 <p className="mt-1">
                   <strong>Residence:</strong>{" "}
                   <span className="capitalize">
                     {selectedStructure.residence_type}
                   </span>
                 </p>
+
                 <p className="mt-1">
-                  <strong>Status:</strong> {selectedStructure.status}
+                  <strong>Status:</strong>{" "}
+                  <StatusBadge status={selectedStructure.status} />
                 </p>
               </div>
+
+              {!structureIsEditable && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
+                  This structure is read-only. Only draft structures can be edited.
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[550px] text-sm">
@@ -1360,21 +1566,28 @@ export default function Fees() {
                       <th className="p-3">Fee Item</th>
                       <th className="p-3">Amount (KSh)</th>
                       <th className="p-3">One-off</th>
-                      <th className="p-3">Action</th>
+                      {structureIsEditable && (
+                        <th className="p-3">Action</th>
+                      )}
                     </tr>
                   </thead>
+
                   <tbody className="divide-y">
                     {editingItems.map((item) => (
                       <tr key={item.id}>
                         <td className="p-3">
                           <input
                             className={inputClass}
+                            disabled={!structureIsEditable}
                             value={item.item_name}
                             onChange={(e) =>
                               setEditingItems((previous) =>
                                 previous.map((entry) =>
                                   entry.id === item.id
-                                    ? { ...entry, item_name: e.target.value }
+                                    ? {
+                                        ...entry,
+                                        item_name: e.target.value,
+                                      }
                                     : entry
                                 )
                               )
@@ -1387,12 +1600,16 @@ export default function Fees() {
                             type="number"
                             min="0"
                             className={inputClass}
+                            disabled={!structureIsEditable}
                             value={item.amount}
                             onChange={(e) =>
                               setEditingItems((previous) =>
                                 previous.map((entry) =>
                                   entry.id === item.id
-                                    ? { ...entry, amount: e.target.value }
+                                    ? {
+                                        ...entry,
+                                        amount: e.target.value,
+                                      }
                                     : entry
                                 )
                               )
@@ -1403,6 +1620,7 @@ export default function Fees() {
                         <td className="p-3 text-center">
                           <input
                             type="checkbox"
+                            disabled={!structureIsEditable}
                             checked={Boolean(item.is_one_off)}
                             onChange={(e) =>
                               setEditingItems((previous) =>
@@ -1419,83 +1637,104 @@ export default function Fees() {
                           />
                         </td>
 
-                        <td className="p-3">
-                          <button
-                            onClick={() => deleteFeeItem(item)}
-                            className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
+                        {structureIsEditable && (
+                          <td className="p-3">
+                            <button
+                              onClick={() => deleteFeeItem(item)}
+                              disabled={saving}
+                              className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                              title="Delete fee item"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
+
+                    {editingItems.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={structureIsEditable ? 4 : 3}
+                          className="p-6 text-center text-slate-500"
+                        >
+                          No fee items in this structure.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
 
-              <div className="rounded-xl border border-dashed border-slate-300 p-4">
-                <h4 className="mb-3 text-sm font-bold text-slate-800">
-                  Add Fee Item
-                </h4>
+              {structureIsEditable && (
+                <div className="rounded-xl border border-dashed border-slate-300 p-4">
+                  <h4 className="mb-3 text-sm font-bold text-slate-800">
+                    Add Fee Item
+                  </h4>
 
-                <div className="grid gap-3 md:grid-cols-3">
-                  <input
-                    className={inputClass}
-                    placeholder="Fee item name"
-                    value={newItemName}
-                    onChange={(e) => setNewItemName(e.target.value)}
-                  />
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <input
+                      className={inputClass}
+                      placeholder="Fee item name"
+                      value={newItemName}
+                      onChange={(e) => setNewItemName(e.target.value)}
+                    />
 
-                  <input
-                    className={inputClass}
-                    type="number"
-                    min="0"
-                    placeholder="Amount"
-                    value={newItemAmount}
-                    onChange={(e) => setNewItemAmount(e.target.value)}
-                  />
+                    <input
+                      className={inputClass}
+                      type="number"
+                      min="0"
+                      placeholder="Amount"
+                      value={newItemAmount}
+                      onChange={(e) => setNewItemAmount(e.target.value)}
+                    />
 
-                  <button
-                    onClick={addFeeItem}
-                    disabled={saving}
-                    className={buttonSecondary}
-                  >
-                    <Plus size={16} />
-                    Add Item
-                  </button>
+                    <button
+                      onClick={addFeeItem}
+                      disabled={saving}
+                      className={buttonSecondary}
+                    >
+                      <Plus size={16} />
+                      Add Item
+                    </button>
+                  </div>
+
+                  <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={newItemOneOff}
+                      onChange={(e) => setNewItemOneOff(e.target.checked)}
+                    />
+                    This is a one-off charge
+                  </label>
                 </div>
-
-                <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={newItemOneOff}
-                    onChange={(e) => setNewItemOneOff(e.target.checked)}
-                  />
-                  This is a one-off charge
-                </label>
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <div>
                   <p className="text-xs text-slate-500">Structure total</p>
+
                   <p className="text-xl font-bold text-slate-900">
                     {money(
                       editingItems.reduce(
-                        (sum, item) => sum + Number(item.amount || 0),
+                        (sum, item) =>
+                          sum + Number(item.amount || 0),
                         0
                       )
                     )}
                   </p>
                 </div>
 
-                <button
-                  onClick={saveStructureItems}
-                  disabled={saving}
-                  className={buttonPrimary}
-                >
-                  <Save size={16} />
-                  {saving ? "Saving..." : "Save Changes"}
-                </button>
+                {structureIsEditable && (
+                  <button
+                    onClick={saveStructureItems}
+                    disabled={saving}
+                    className={buttonPrimary}
+                  >
+                    <Save size={16} />
+                    {saving ? "Saving..." : "Save Changes"}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1514,10 +1753,12 @@ export default function Fees() {
                 <h3 className="font-bold text-slate-900">
                   Assign Student Fees
                 </h3>
+
                 <p className="mt-1 text-xs text-slate-500">
-                  Select a student and an approved published structure.
+                  Select a student and a published fee structure.
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={() => setShowAssignModal(false)}
@@ -1532,6 +1773,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Student
                 </label>
+
                 <select
                   required
                   className={inputClass}
@@ -1540,10 +1782,12 @@ export default function Fees() {
                     setAssignForm((previous) => ({
                       ...previous,
                       student_id: e.target.value,
+                      fee_structure_id: "",
                     }))
                   }
                 >
                   <option value="">Select student</option>
+
                   {students.map((student) => (
                     <option key={student.id} value={student.id}>
                       {student.full_name} — {student.admission_number}
@@ -1558,9 +1802,12 @@ export default function Fees() {
                     <strong>Class:</strong>{" "}
                     {getClassName(selectedAssignStudent.class_id)}
                   </p>
+
                   <p className="mt-1">
                     <strong>Residence:</strong>{" "}
-                    {selectedAssignStudent.residence_type || "Not recorded"}
+                    <span className="capitalize">
+                      {selectedAssignStudent.residence_type || "Not recorded"}
+                    </span>
                   </p>
                 </div>
               )}
@@ -1569,6 +1816,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Student Category
                 </label>
+
                 <select
                   className={inputClass}
                   value={assignForm.student_category}
@@ -1587,8 +1835,9 @@ export default function Fees() {
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold">
-                  Published Fee Structure
+                  Fee Structure
                 </label>
+
                 <select
                   required
                   className={inputClass}
@@ -1601,25 +1850,37 @@ export default function Fees() {
                   }
                 >
                   <option value="">Select fee structure</option>
-                  {structures
-                    .filter(
-                      (structure) =>
-                        structure.status === "published" &&
-                        structure.student_category ===
-                          assignForm.student_category &&
-                        (!selectedAssignStudent ||
-                          structure.class_id === selectedAssignStudent.class_id) &&
-                        (!selectedAssignStudent?.residence_type ||
-                          structure.residence_type ===
-                            selectedAssignStudent.residence_type)
-                    )
-                    .map((structure) => (
-                      <option key={structure.id} value={structure.id}>
-                        {structure.structure_name} —{" "}
-                        {money(totalStructureAmount(structure.id))}
-                      </option>
-                    ))}
+
+                  {availableAssignStructures.map((structure) => (
+                    <option
+                      key={structure.id}
+                      value={structure.id}
+                      disabled={structure.status !== "published"}
+                    >
+                      {structure.structure_name} —{" "}
+                      {money(totalStructureAmount(structure.id))} (
+                      {structure.status})
+                    </option>
+                  ))}
                 </select>
+
+                {availableAssignStructures.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    No fee structures match the selected student's class,
+                    residence and category.
+                  </p>
+                )}
+
+                {availableAssignStructures.length > 0 &&
+                  !availableAssignStructures.some(
+                    (structure) => structure.status === "published"
+                  ) && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      Matching structures exist, but none are published yet.
+                      Draft structures must be reviewed and approved before
+                      they can be assigned.
+                    </p>
+                  )}
               </div>
 
               {selectedAssignStructure && (
@@ -1627,6 +1888,7 @@ export default function Fees() {
                   <p className="text-xs font-semibold uppercase text-blue-700">
                     Fee account total
                   </p>
+
                   <p className="mt-1 text-2xl font-bold text-blue-900">
                     {money(
                       getStructureItems(selectedAssignStructure.id).reduce(
@@ -1644,6 +1906,7 @@ export default function Fees() {
                       )
                     )}
                   </p>
+
                   <p className="mt-2 text-xs text-blue-700">
                     One-off charges are excluded for continuing students.
                   </p>
@@ -1658,9 +1921,14 @@ export default function Fees() {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={
+                    saving ||
+                    !selectedAssignStructure ||
+                    selectedAssignStructure.status !== "published"
+                  }
                   className={buttonPrimary}
                 >
                   <CheckCircle size={16} />
@@ -1684,10 +1952,12 @@ export default function Fees() {
                 <h3 className="font-bold text-slate-900">
                   Record School Fee Payment
                 </h3>
+
                 <p className="mt-1 text-xs text-slate-500">
                   Record a payment against a student's school fee account.
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(false)}
@@ -1702,6 +1972,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Student Fee Account
                 </label>
+
                 <select
                   required
                   className={inputClass}
@@ -1721,6 +1992,7 @@ export default function Fees() {
                   }}
                 >
                   <option value="">Select account</option>
+
                   {accounts
                     .filter((account) => getBalance(account) > 0)
                     .map((account) => (
@@ -1734,12 +2006,16 @@ export default function Fees() {
 
               {paymentForm.fee_account_id && (
                 <div className="rounded-xl bg-blue-50 p-3 text-sm">
-                  <p className="text-blue-700">Outstanding balance</p>
+                  <p className="text-blue-700">
+                    Outstanding balance
+                  </p>
+
                   <p className="text-xl font-bold text-blue-900">
                     {money(
                       getBalance(
                         accounts.find(
-                          (a) => a.id === paymentForm.fee_account_id
+                          (account) =>
+                            account.id === paymentForm.fee_account_id
                         )
                       )
                     )}
@@ -1751,6 +2027,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Amount Received (KSh)
                 </label>
+
                 <input
                   required
                   type="number"
@@ -1771,6 +2048,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Payment Method
                 </label>
+
                 <select
                   className={inputClass}
                   value={paymentForm.payment_method}
@@ -1793,6 +2071,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Transaction Reference
                 </label>
+
                 <input
                   className={inputClass}
                   placeholder="M-Pesa code, bank reference, etc."
@@ -1810,6 +2089,7 @@ export default function Fees() {
                 <label className="mb-1.5 block text-sm font-semibold">
                   Notes
                 </label>
+
                 <textarea
                   className={inputClass}
                   rows="2"
@@ -1831,6 +2111,7 @@ export default function Fees() {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
                   disabled={saving}
@@ -1854,10 +2135,12 @@ export default function Fees() {
                 <h3 className="font-bold text-slate-900">
                   Student Fee Account
                 </h3>
+
                 <p className="mt-1 text-xs text-slate-500">
                   {getStudentName(selectedAccount.student_id)}
                 </p>
               </div>
+
               <button
                 onClick={() => setShowAccountModal(false)}
                 className="rounded-lg p-2 hover:bg-slate-100"
@@ -1870,6 +2153,7 @@ export default function Fees() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl bg-slate-50 p-3">
                   <p className="text-xs text-slate-500">Total Due</p>
+
                   <p className="mt-1 font-bold">
                     {money(selectedAccount.total_due)}
                   </p>
@@ -1877,6 +2161,7 @@ export default function Fees() {
 
                 <div className="rounded-xl bg-green-50 p-3">
                   <p className="text-xs text-green-700">Paid</p>
+
                   <p className="mt-1 font-bold text-green-800">
                     {money(getPaidAmount(selectedAccount.id))}
                   </p>
@@ -1884,6 +2169,7 @@ export default function Fees() {
 
                 <div className="rounded-xl bg-amber-50 p-3">
                   <p className="text-xs text-amber-700">Balance</p>
+
                   <p className="mt-1 font-bold text-amber-800">
                     {money(getBalance(selectedAccount))}
                   </p>
@@ -1894,6 +2180,7 @@ export default function Fees() {
                 <h4 className="mb-3 font-bold text-slate-800">
                   Fee Breakdown
                 </h4>
+
                 <div className="divide-y rounded-xl border">
                   {currentAccountItems.map((item) => (
                     <div
@@ -1904,6 +2191,7 @@ export default function Fees() {
                       <strong>{money(item.amount)}</strong>
                     </div>
                   ))}
+
                   {currentAccountItems.length === 0 && (
                     <p className="p-4 text-sm text-slate-500">
                       No fee breakdown available.
@@ -1916,6 +2204,7 @@ export default function Fees() {
                 <h4 className="mb-3 font-bold text-slate-800">
                   Payment History
                 </h4>
+
                 <div className="divide-y rounded-xl border">
                   {currentAccountPayments.map((payment) => (
                     <div
@@ -1926,14 +2215,17 @@ export default function Fees() {
                         <p className="font-semibold">
                           {payment.receipt_number}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {payment.paid_at
                             ? new Date(payment.paid_at).toLocaleString()
                             : ""}
                         </p>
                       </div>
+
                       <div className="flex items-center gap-3">
                         <strong>{money(payment.amount)}</strong>
+
                         <button
                           onClick={() => printReceipt(payment)}
                           className="rounded-lg bg-blue-50 p-2 text-blue-700"
@@ -1983,14 +2275,17 @@ export default function Fees() {
       {receiptPayment && (
         <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border border-green-200 bg-white p-4 shadow-xl">
           <CheckCircle className="text-green-600" size={22} />
+
           <div>
             <p className="text-sm font-bold text-slate-900">
               Payment recorded
             </p>
+
             <p className="text-xs text-slate-500">
               {receiptPayment.receipt_number}
             </p>
           </div>
+
           <button
             onClick={() => printReceipt(receiptPayment)}
             className="rounded-xl bg-blue-600 p-2 text-white hover:bg-blue-700"
@@ -1998,6 +2293,7 @@ export default function Fees() {
           >
             <Printer size={17} />
           </button>
+
           <button
             onClick={() => setReceiptPayment(null)}
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
