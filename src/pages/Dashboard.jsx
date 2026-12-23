@@ -35,7 +35,7 @@ import Discipline from "./Discipline";
 import Fees from "./Fees";
 import Finance from "./Finance";
 import Reports from "./Reports";
-import SettingsPage from "./SettingsPage";
+import SettingsPage from "./Settings";
 import Students from "./Students";
 import UserManagement from "./UserManagement";
 
@@ -97,27 +97,27 @@ const STUDENT_SECTIONS = [
 
 function Overview({ firstName, sections, onOpen }) {
   return (
-    <div className="overview">
-      <h1 className="overview-title">Welcome back, {firstName}!</h1>
-      <p className="overview-subtitle">Here's your school management dashboard.</p>
+    <div className="db-overview">
+      <h1 className="db-overview-title">Welcome back, {firstName}!</h1>
+      <p className="db-overview-subtitle">Here's your school management dashboard.</p>
 
-      <div className="module-grid">
+      <div className="db-module-grid">
         {sections.map(({ name, icon: Icon }) => (
-          <button key={name} className="module-card" onClick={() => onOpen(name)}>
-            <span className="module-icon">
+          <button key={name} className="db-module-card" onClick={() => onOpen(name)}>
+            <span className="db-module-icon">
               <Icon size={23} />
             </span>
-            <span className="grow">
-              <span className="module-name">{name}</span>
-              <span className="module-hint">Open module</span>
+            <span className="db-grow">
+              <span className="db-module-name">{name}</span>
+              <span className="db-module-hint">Open module</span>
             </span>
             <ChevronRight size={18} color="#94a3b8" />
           </button>
         ))}
       </div>
 
-      <div className="school-banner">
-        <span className="school-banner-icon">
+      <div className="db-school-banner">
+        <span className="db-school-banner-icon">
           <School size={28} />
         </span>
         <div>
@@ -158,79 +158,79 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="app-shell">
-      {menuOpen && <div className="backdrop" onClick={() => setMenuOpen(false)} />}
+    <div className="db-shell">
+      {menuOpen && <div className="db-backdrop" onClick={() => setMenuOpen(false)} />}
 
-      <aside className={`app-sidebar ${menuOpen ? "open" : ""}`}>
-        <div className="brand">
-          <span className="brand-logo">
+      <aside className={`db-sidebar ${menuOpen ? "db-open" : ""}`}>
+        <div className="db-brand">
+          <span className="db-brand-logo">
             <School size={23} />
           </span>
-          <div className="grow">
-            <div className="brand-name">ST PETERS</div>
-            <div className="brand-tagline">NGONYI SCHOOL</div>
+          <div className="db-grow">
+            <div className="db-brand-name">ST PETERS</div>
+            <div className="db-brand-tagline">NGONYI SCHOOL</div>
           </div>
-          <button className="mobile-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+          <button className="db-mobile-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
             <X size={20} />
           </button>
         </div>
 
-        <nav className="nav">
-          <div className="nav-heading">MAIN MENU</div>
+        <nav className="db-nav">
+          <div className="db-nav-heading">MAIN MENU</div>
           {visible.map(({ name, icon: Icon }) => {
             const selected = current.name === name;
 
             return (
               <button
                 key={name}
-                className={`nav-item ${selected ? "selected" : ""}`}
+                className={`db-nav-item ${selected ? "db-selected" : ""}`}
                 onClick={() => open(name)}
               >
                 <Icon size={19} />
-                <span className="grow">{name}</span>
+                <span className="db-grow">{name}</span>
                 {selected && <ChevronRight size={16} />}
               </button>
             );
           })}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="sidebar-user">
-            <span className="avatar avatar-dark">{initial}</span>
-            <div className="grow">
-              <div className="sidebar-user-name">{fullName}</div>
-              <div className="sidebar-user-role">{roleLabel}</div>
+        <div className="db-sidebar-footer">
+          <div className="db-sidebar-user">
+            <span className="db-avatar db-avatar-dark">{initial}</span>
+            <div className="db-grow">
+              <div className="db-sidebar-user-name">{fullName}</div>
+              <div className="db-sidebar-user-role">{roleLabel}</div>
             </div>
           </div>
-          <button className="sign-out" onClick={signOut}>
+          <button className="db-sign-out" onClick={signOut}>
             <LogOut size={17} />
             Sign Out
           </button>
         </div>
       </aside>
 
-      <main className="app-main">
-        <header className="app-topbar">
-          <div className="topbar-group">
-            <button className="menu-toggle" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+      <main className="db-main">
+        <header className="db-topbar">
+          <div className="db-topbar-group">
+            <button className="db-menu-toggle" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
               <Menu size={23} />
             </button>
             <div>
-              <div className="page-title">{current.name}</div>
-              <div className="page-subtitle">School Management System</div>
+              <div className="db-page-title">{current.name}</div>
+              <div className="db-page-subtitle">School Management System</div>
             </div>
           </div>
 
-          <div className="topbar-group">
-            <div className="topbar-user">
-              <div className="topbar-user-name">{fullName}</div>
-              <div className="topbar-user-role">{roleLabel}</div>
+          <div className="db-topbar-group">
+            <div className="db-topbar-user">
+              <div className="db-topbar-user-name">{fullName}</div>
+              <div className="db-topbar-user-role">{roleLabel}</div>
             </div>
-            <span className="avatar avatar-light">{initial}</span>
+            <span className="db-avatar db-avatar-light">{initial}</span>
           </div>
         </header>
 
-        <div className="app-content">
+        <div className="db-content">
           {View ? (
             <View />
           ) : (
