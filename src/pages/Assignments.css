@@ -1,0 +1,18 @@
+.hub { display: grid; gap: 16px; color: #0f172a; }
+.hub * { box-sizing: border-box; }
+.hub h1, .hub h2, .hub h3, .hub p { margin: 0; }
+.hub header { padding: 28px; border-radius: 24px; color: #fff; background: linear-gradient(135deg, #020617, #172554 55%, #312e81); }
+.hub header p { margin-top: 8px; color: #dbeafe; }
+.hub-card { padding: 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; }
+.hub form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.hub form h2, .hub .wide { grid-column: 1 / -1; }
+.hub label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.hub input, .hub select, .hub textarea { width: 100%; padding: 10px 12px; font: inherit; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; }
+.hub button, .hub a { padding: 9px 16px; font: inherit; font-weight: 600; color: #1e40af; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; cursor: pointer; text-decoration: none; overflow-wrap: anywhere; }
+.hub .primary, .hub nav button.on { color: #fff; background: #1d4ed8; border-color: #1d4ed8; }
+.hub button:disabled { opacity: .6; }
+.hub nav, .hub article div { display: flex; flex-wrap: wrap; gap: 8px; }
+.hub nav select { width: auto; margin-left: auto; }
+.hub small { display: block; margin: 4px 0 10px; color: #64748b; }
+.hub article p { margin-bottom: 12px; white-space: pre-wrap; }
+.hub-msg { padding: 12px 16px; background: #eff6ff; border-radius: 10px; }
