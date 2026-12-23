@@ -27,6 +27,7 @@ const tabs = [
   { id: "exams", label: "Examinations", icon: ClipboardList },
   { id: "marks", label: "Marks Entry", icon: BarChart3 },
   { id: "merit", label: "Merit List", icon: BarChart3 },
+  { id: "analytics", label: "Academic Analytics", icon: BarChart3 },
   { id: "analysis", label: "Subject Analysis", icon: BarChart3 },
   { id: "cats", label: "CATs", icon: ClipboardList },
   { id: "transcripts", label: "Transcripts", icon: GraduationCap },
@@ -54,13 +55,13 @@ const empty = {
 };
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 
 const buttonClass =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-blue-900/10 transition hover:-translate-y-0.5 hover:from-blue-800 hover:to-indigo-800 hover:shadow-lg disabled:translate-y-0 disabled:opacity-50";
 
 const secondaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50/60 hover:text-blue-800";
 
 function Field({ label, children }) {
   return (
@@ -82,7 +83,7 @@ function Card({ title, value, icon: Icon, color = "blue", subtitle }) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="group rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">{title}</p>
@@ -99,8 +100,8 @@ function Card({ title, value, icon: Icon, color = "blue", subtitle }) {
 
 function Modal({ title, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] border border-white/60 bg-white shadow-2xl">
         <div className="sticky top-0 flex items-center justify-between border-b bg-white p-5">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-2 hover:bg-slate-100">
@@ -115,7 +116,7 @@ function Modal({ title, onClose, children }) {
 
 function EmptyState({ message }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 py-12 text-center text-sm text-slate-500">
+    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-5 py-14 text-center text-sm text-slate-500">
       {message}
     </div>
   );
@@ -174,7 +175,7 @@ function StudentResults({ student, exams, subjects, marks }) {
   });
 
   return (
-    <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+    <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">My results</h2>
@@ -221,6 +222,8 @@ export default function Academics() {
   const [selectedExam, setSelectedExam] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
+  const [analyticsExam, setAnalyticsExam] = useState("");
+  const [analyticsClass, setAnalyticsClass] = useState("");
   const [studentId, setStudentId] = useState("");
   const [form, setForm] = useState({});
 
@@ -709,6 +712,50 @@ export default function Academics() {
     });
   }, [data]);
 
+  const analyticsRows = useMemo(() => {
+    return data.marks.map(mark => {
+      const student = data.students.find(s => s.id === mark.student_id);
+      const subject = data.subjects.find(s => s.id === mark.subject_id);
+      const exam = data.exams.find(e => e.id === mark.exam_id);
+      const cls = data.classes.find(c => c.id === student?.class_id);
+      const maximum = Number(exam?.max_marks) > 0 ? Number(exam.max_marks) : 100;
+      const percentage = (Number(mark.score || 0) / maximum) * 100;
+      return { ...mark, student, subject, exam, cls, percentage };
+    }).filter(row => row.student && row.subject && row.exam)
+      .filter(row => !analyticsExam || row.exam_id === analyticsExam)
+      .filter(row => !analyticsClass || row.student.class_id === analyticsClass);
+  }, [data, analyticsExam, analyticsClass]);
+
+  const analyticsSummary = useMemo(() => {
+    const count = analyticsRows.length;
+    const average = count ? analyticsRows.reduce((sum, row) => sum + row.percentage, 0) / count : 0;
+    const passed = analyticsRows.filter(row => row.percentage >= 50).length;
+    const studentMap = new Map();
+    const subjectMap = new Map();
+    const classMap = new Map();
+    analyticsRows.forEach(row => {
+      const sid = row.student.id;
+      if (!studentMap.has(sid)) studentMap.set(sid, { student: row.student, total: 0, count: 0 });
+      const studentEntry = studentMap.get(sid);
+      studentEntry.total += row.percentage;
+      studentEntry.count += 1;
+      const subjectId = row.subject.id;
+      if (!subjectMap.has(subjectId)) subjectMap.set(subjectId, { subject: row.subject, total: 0, count: 0 });
+      const subjectEntry = subjectMap.get(subjectId);
+      subjectEntry.total += row.percentage;
+      subjectEntry.count += 1;
+      const classId = row.student.class_id || "unassigned";
+      if (!classMap.has(classId)) classMap.set(classId, { name: row.cls?.class_name || "Unassigned", total: 0, count: 0 });
+      const classEntry = classMap.get(classId);
+      classEntry.total += row.percentage;
+      classEntry.count += 1;
+    });
+    const rankedStudents = [...studentMap.values()].map(item => ({ ...item, average: item.total / item.count })).sort((a, b) => b.average - a.average).slice(0, 8);
+    const subjects = [...subjectMap.values()].map(item => ({ ...item, average: item.total / item.count })).sort((a, b) => b.average - a.average);
+    const classes = [...classMap.values()].map(item => ({ ...item, average: item.total / item.count })).sort((a, b) => b.average - a.average);
+    return { count, average, passRate: count ? (passed / count) * 100 : 0, students: studentMap.size, rankedStudents, subjects, classes };
+  }, [analyticsRows]);
+
   const workload = useMemo(() => {
     return data.teachers.map(teacher => {
       const assignments = data.assignments.filter(
@@ -755,23 +802,25 @@ export default function Academics() {
   }
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="min-h-full space-y-6 rounded-[28px] bg-slate-50/80 p-3 pb-10 sm:p-5 lg:p-6">
       {message && (
         <div className="fixed right-5 top-5 z-[60] max-w-md rounded-xl bg-slate-900 px-5 py-3 text-sm text-white shadow-xl">
           {message}
         </div>
       )}
 
-      <div className="rounded-2xl bg-gradient-to-r from-blue-950 via-blue-800 to-indigo-800 p-6 text-white shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-900 p-6 text-white shadow-xl shadow-blue-950/15 md:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[36px] border-white/[0.04]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/3 h-56 w-56 rounded-full bg-cyan-400/[0.07] blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">
+            <p className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-blue-100">
               St. Peters Ngonyi Senior Hybrid School
             </p>
-            <h1 className="mt-2 text-2xl font-bold md:text-3xl">
+            <h1 className="mt-4 text-2xl font-extrabold tracking-tight md:text-4xl">
               {isStudent ? "My Academic Results" : "Academic Management Centre"}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm text-blue-100">
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-100/90 md:text-base">
               {isStudent
                 ? "Your examination results and report cards."
                 : "Manage classes, teachers, subjects, academic calendars, examinations, timetables and student performance."}
@@ -787,7 +836,7 @@ export default function Academics() {
           </button>
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-3 text-xs text-blue-100">
+        <div className="relative mt-6 flex flex-wrap gap-2.5 text-xs text-blue-100">
           <span className="rounded-full bg-white/10 px-3 py-2">
             Academic year: {currentYear?.year_name || "Not set"}
           </span>
@@ -800,7 +849,7 @@ export default function Academics() {
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto border-b border-slate-200 pb-2">
+      <div className="flex gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm">
         {allowedTabs.map(tab => {
             const Icon = tab.icon;
 
@@ -811,10 +860,10 @@ export default function Academics() {
                   setActiveTab(tab.id);
                   setSearch("");
                 }}
-                className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition duration-200 ${
                   activeTab === tab.id
-                    ? "bg-blue-700 text-white shadow"
-                    : "bg-white text-slate-600 hover:bg-slate-100"
+                    ? "bg-gradient-to-r from-blue-700 to-indigo-700 text-white shadow-md shadow-blue-900/15"
+                    : "text-slate-600 hover:bg-blue-50 hover:text-blue-800"
                 }`}
               >
                 <Icon size={17} />
@@ -835,7 +884,7 @@ export default function Academics() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border bg-white p-5 shadow-sm">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
               <h2 className="mb-4 font-bold text-slate-900">Academic operations</h2>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -864,7 +913,7 @@ export default function Academics() {
               </div>
             </section>
 
-            <section className="rounded-2xl border bg-white p-5 shadow-sm">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
               <h2 className="mb-4 font-bold text-slate-900">Class performance overview</h2>
 
               {classPerformance.length === 0 ? (
@@ -894,7 +943,7 @@ export default function Academics() {
             </section>
           </div>
 
-          <section className="rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
             <h2 className="mb-4 font-bold text-slate-900">Recent examinations</h2>
             {data.exams.length === 0 ? (
               <EmptyState message="No examinations have been created." />
@@ -928,7 +977,7 @@ export default function Academics() {
 
       {/* CLASSES */}
       {activeTab === "classes" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Class and stream management</h2>
@@ -970,7 +1019,7 @@ export default function Academics() {
 
       {/* SUBJECTS */}
       {activeTab === "subjects" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Subject management</h2>
@@ -1035,7 +1084,7 @@ export default function Academics() {
 
       {/* TEACHERS */}
       {activeTab === "teachers" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Teacher directory</h2>
@@ -1090,7 +1139,7 @@ export default function Academics() {
 
       {/* ASSIGNMENTS */}
       {activeTab === "assignments" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Teacher assignments and workload</h2>
@@ -1168,7 +1217,7 @@ export default function Academics() {
       {/* ACADEMIC YEARS AND TERMS */}
       {activeTab === "years" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-bold">Academic years</h2>
@@ -1199,7 +1248,7 @@ export default function Academics() {
             {data.years.length === 0 && <EmptyState message="No academic years configured." />}
           </section>
 
-          <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-bold">Academic terms</h2>
@@ -1237,7 +1286,7 @@ export default function Academics() {
 
       {/* TIMETABLE */}
       {activeTab === "timetable" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">School timetable management</h2>
@@ -1307,7 +1356,7 @@ export default function Academics() {
 
       {/* EXAMINATIONS */}
       {activeTab === "exams" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Examination management</h2>
@@ -1360,7 +1409,7 @@ export default function Academics() {
 
       {/* MARKS */}
       {activeTab === "marks" && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">Student marks management</h2>
@@ -1441,6 +1490,58 @@ export default function Academics() {
         : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
 
       {activeTab === "merit" && canEdit && <MeritList data={data} />}
+      {activeTab === "analytics" && canEdit && (
+        <div className="space-y-6">
+          <section className="rounded-2xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-900 p-6 text-white shadow-lg">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Academic intelligence</p>
+                <h2 className="mt-2 text-2xl font-extrabold">Performance at a glance</h2>
+                <p className="mt-2 max-w-2xl text-sm text-blue-100">Review examination outcomes, compare classes and subjects, and identify students who may need additional support.</p>
+              </div>
+              <button onClick={loadData} className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20"><RefreshCw size={15} className="mr-2 inline" />Refresh data</button>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <Field label="Examination"><select className={`${inputClass} text-slate-800`} value={analyticsExam} onChange={e => setAnalyticsExam(e.target.value)}><option value="">All examinations</option>{data.exams.map(exam => <option key={exam.id} value={exam.id}>{exam.name} — {exam.year || ""}</option>)}</select></Field>
+              <Field label="Class"><select className={`${inputClass} text-slate-800`} value={analyticsClass} onChange={e => setAnalyticsClass(e.target.value)}><option value="">All classes</option>{data.classes.map(cls => <option key={cls.id} value={cls.id}>{cls.class_name} {cls.stream || ""}</option>)}</select></Field>
+            </div>
+          </section>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Card title="Average performance" value={`${analyticsSummary.average.toFixed(1)}%`} icon={BarChart3} color="blue" subtitle="Across recorded marks" />
+            <Card title="Pass rate" value={`${analyticsSummary.passRate.toFixed(1)}%`} icon={GraduationCap} color="green" subtitle="50% and above" />
+            <Card title="Students assessed" value={analyticsSummary.students} icon={Users} color="purple" subtitle="With at least one mark" />
+            <Card title="Marks recorded" value={analyticsSummary.count} icon={ClipboardList} color="orange" subtitle="Within selected filters" />
+          </div>
+
+          {analyticsSummary.count === 0 ? <EmptyState message="No marks match these filters yet. Enter examination marks or change the filters to view analytics." /> : (
+            <div className="grid gap-5 xl:grid-cols-2">
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-bold text-slate-900">Class performance</h3>
+                <p className="mb-5 mt-1 text-sm text-slate-500">Average percentage by class.</p>
+                <div className="space-y-5">{analyticsSummary.classes.map(item => <div key={item.name}>
+                  <div className="mb-1.5 flex justify-between gap-3 text-sm"><span className="font-semibold text-slate-700">{item.name}</span><span className="font-bold text-slate-900">{item.average.toFixed(1)}%</span></div>
+                  <div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500" style={{ width: `${Math.max(0, Math.min(100, item.average))}%` }} /></div>
+                </div>)}</div>
+              </section>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-bold text-slate-900">Subject performance</h3>
+                <p className="mb-5 mt-1 text-sm text-slate-500">Identify strong subjects and areas needing attention.</p>
+                <div className="space-y-5">{analyticsSummary.subjects.map(item => <div key={item.subject.id}>
+                  <div className="mb-1.5 flex justify-between gap-3 text-sm"><span className="font-semibold text-slate-700">{item.subject.name}</span><span className="font-bold text-slate-900">{item.average.toFixed(1)}%</span></div>
+                  <div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${Math.max(0, Math.min(100, item.average))}%` }} /></div>
+                </div>)}</div>
+              </section>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                <div className="mb-4"><h3 className="text-lg font-bold text-slate-900">Top-performing students</h3><p className="mt-1 text-sm text-slate-500">Ranked by average percentage across their available marks in the selected view.</p></div>
+                <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="rounded-l-lg p-3">Rank</th><th className="p-3">Student</th><th className="p-3">Admission no.</th><th className="rounded-r-lg p-3 text-right">Average</th></tr></thead><tbody>{analyticsSummary.rankedStudents.map((item, index) => <tr key={item.student.id} className="border-b border-slate-100"><td className="p-3 font-bold text-blue-700">#{index + 1}</td><td className="p-3 font-semibold text-slate-800">{item.student.full_name}</td><td className="p-3 text-slate-500">{item.student.admission_number || "—"}</td><td className="p-3 text-right font-bold text-slate-900">{item.average.toFixed(1)}%</td></tr>)}</tbody></table></div>
+              </section>
+            </div>
+          )}
+          <p className="text-xs text-slate-500">Note: Percentages are calculated using each examination's maximum marks. Pass rate currently uses 50% as the reporting threshold.</p>
+        </div>
+      )}
+
       {activeTab === "analysis" && canEdit && <SubjectAnalysis data={data} />}
       {activeTab === "cats" && (isStudent ? <StudentCats data={data} /> : <CatsManager data={data} isAdmin={isAdmin} notify={notify} reload={loadData} />)}
       {activeTab === "transcripts" && <Transcript data={data} isStudent={isStudent} />}
