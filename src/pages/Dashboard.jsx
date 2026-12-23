@@ -58,6 +58,7 @@ const STAFF_SECTIONS = [
   { name: "Finance", icon: Wallet, permissions: ["finance.view"], view: Finance },
   { name: "School Fees", icon: Receipt, permissions: ["fees.view"], view: Fees },
   { name: "Academics", icon: GraduationCap, permissions: ["academics.view"], view: Academics },
+  { name: "Homework & Notes", icon: BookOpen, roles: ["admin", "teacher"], view: Assignments },
   { name: "Attendance", icon: ClipboardCheck, permissions: ["attendance.view"], view: Attendance },
   {
     name: "Boarding & Welfare",
@@ -91,7 +92,7 @@ const STAFF_SECTIONS = [
 const STUDENT_SECTIONS = [
   OVERVIEW,
   { name: "My Results", icon: GraduationCap, always: true, view: Academics },
-  { name: "My Assignments", icon: BookOpen, permissions: ["assignments.view"], view: Assignments },
+  { name: "Homework & Notes", icon: BookOpen, always: true, view: Assignments },
   { name: "My Fees", icon: Receipt, always: true, view: StudentFees },
   { name: "My Finances", icon: Wallet, always: true, view: Finance },
   ANNOUNCEMENTS
