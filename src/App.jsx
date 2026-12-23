@@ -3,6 +3,7 @@ import { useAuth } from "./auth/AuthContext";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Verify from "./pages/Verify";
+import ResetPassword from "./pages/ResetPassword";
 
 function ProtectedRoute({ children }) {
   const { session, loading, role } = useAuth();
@@ -20,6 +21,8 @@ export default function App() {
   // The QR code on a transcript opens this public page: /?verify=REFERENCE
   const verifyRef = new URLSearchParams(window.location.search).get("verify");
   if (verifyRef) return <Verify code={verifyRef} />;
+  // The emailed password link opens /?reset=1
+  if (new URLSearchParams(window.location.search).get("reset")) return <ResetPassword />;
   return <Routes>
     <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
     <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
