@@ -25,6 +25,7 @@ const emptyStudentForm = {
   admission_number: "",
   full_name: "",
   class_id: "",
+  residence_type: "",
   status: "active",
   date_of_birth: "",
   gender: "",
@@ -496,6 +497,19 @@ function StudentBiodataFields({ form, setForm, classes }) {
         </div>
 
         <div className="field">
+          <label>Day or boarding *</label>
+          <select
+            required
+            value={form.residence_type || ""}
+            onChange={e => update("residence_type", e.target.value)}
+          >
+            <option value="">Select one</option>
+            <option value="day">Day student</option>
+            <option value="boarding">Boarding student</option>
+          </select>
+        </div>
+
+        <div className="field">
           <label>Status</label>
           <select
             value={form.status}
@@ -657,7 +671,8 @@ export default function Students() {
         "students",
         `id, admission_number, full_name, status, class_id, created_at,
         date_of_birth, gender, parent_guardian_name, parent_guardian_phone,
-        parent_guardian_email, residential_address, photo_url, auth_user_id`,
+        parent_guardian_email, residential_address, photo_url, auth_user_id,
+        residence_type`,
         "created_at",
         false
       ),
@@ -733,6 +748,7 @@ export default function Students() {
       admission_number: admission,
       full_name: name,
       class_id: form.class_id || null,
+      residence_type: form.residence_type || null,
       status: form.status,
       date_of_birth: form.date_of_birth || null,
       gender: form.gender || null,
@@ -847,6 +863,7 @@ export default function Students() {
       admission_number: admission,
       full_name: name,
       class_id: e.class_id || null,
+      residence_type: e.residence_type || null,
       status: e.status,
       date_of_birth: e.date_of_birth || null,
       gender: e.gender || null,
@@ -1087,7 +1104,8 @@ export default function Students() {
     class_name: ["class", "grade", "form", "level"],
     stream: [],
     curriculum: [],
-    status: []
+    status: [],
+    residence_type: ["residence", "boarding", "dayboarding", "category"]
   };
 
   const buildStudentPlan = useCallback((records) => {
@@ -1112,6 +1130,11 @@ export default function Students() {
         full_name: r.full_name,
         class_name: cn,
         stream: st,
+        residence_type: /^board/i.test(r.residence_type || "")
+          ? "boarding"
+          : /^day/i.test(r.residence_type || "")
+            ? "day"
+            : null,
         curriculum:
           CURRICULA.find(c => norm(c) === norm(r.curriculum)) || "CBC",
         status: /inactive|left|suspend|alumni/i.test(r.status)
@@ -1208,6 +1231,7 @@ export default function Students() {
       admission_number: r.admission_number,
       full_name: r.full_name,
       status: r.status,
+      residence_type: r.residence_type,
       class_id: r.class_name
         ? idByKey[classKey(r.class_name, r.stream)] || null
         : null
@@ -1488,10 +1512,10 @@ export default function Students() {
           {showImport && (
             <ImportPanel
               title="Import students from a file"
-              hint="Upload a CSV with: admission_number, full_name, class_name, stream, status."
+              hint="Upload a CSV with: admission_number, full_name, class_name, stream, status, residence_type (day or boarding)."
               templateName="students-template.csv"
               templateText={
-                "admission_number,full_name,class_name,stream,status\nSPN/001/2027,Jane Wanjiru,Grade 10,A,active\nSPN/002/2027,John Mutua,Grade 10,B,active\n"
+                "admission_number,full_name,class_name,stream,status,residence_type\nSPN/001/2027,Jane Wanjiru,Grade 10,A,active,boarding\nSPN/002/2027,John Mutua,Grade 10,B,active,day\n"
               }
               aliases={studentAliases}
               required={["admission_number", "full_name"]}
@@ -1501,7 +1525,8 @@ export default function Students() {
                 { key: "admission_number", label: "Adm no." },
                 { key: "full_name", label: "Name" },
                 { key: "class_name", label: "Class" },
-                { key: "stream", label: "Stream" }
+                { key: "stream", label: "Stream" },
+                { key: "residence_type", label: "Day / Boarding" }
               ]}
               onClose={() => setShowImport(false)}
               onDone={loadData}
@@ -1641,6 +1666,26 @@ export default function Students() {
                 className="refresh-button"
                 disabled={saving}
                 onClick={() =>
+                  bulkUpdate({ residence_type: "day" }, "set as day students")
+                }
+              >
+                Set as Day
+              </button>
+
+              <button
+                className="refresh-button"
+                disabled={saving}
+                onClick={() =>
+                  bulkUpdate({ residence_type: "boarding" }, "set as boarders")
+                }
+              >
+                Set as Boarding
+              </button>
+
+              <button
+                className="refresh-button"
+                disabled={saving}
+                onClick={() =>
                   bulkUpdate({ status: "inactive" }, "marked inactive")
                 }
               >
@@ -1715,6 +1760,7 @@ export default function Students() {
                       <th>Admission no.</th>
                       <th>Student name</th>
                       <th>Class / stream</th>
+                      <th>Day / Boarding</th>
                       <th>Status</th>
                       <th>Account</th>
 
@@ -1744,6 +1790,10 @@ export default function Students() {
 
                         <td>
                           {classMap[s.class_id] || "Not assigned"}
+                        </td>
+
+                        <td>
+                          {{ day: "Day", boarding: "Boarding" }[s.residence_type] || "Not set"}
                         </td>
 
                         <td>
