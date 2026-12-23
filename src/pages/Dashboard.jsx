@@ -55,11 +55,11 @@ const staffSections = [
 
 const studentSections = [
   { name: "Overview", icon: LayoutDashboard },
-  { name: "My Results", icon: GraduationCap, permission: "reports.view" },
-  { name: "My Report Cards", icon: FileText, permission: "reports.view" },
-  { name: "My Assignments", icon: BookOpen, permission: "assignments.view" },
+  { name: "My Results", icon: GraduationCap },
+  { name: "My Report Cards", icon: FileText },
+  { name: "My Assignments", icon: BookOpen },
   { name: "My School Fees", icon: Receipt },
-  { name: "Announcements", icon: Megaphone, permission: "announcements.view" }
+  { name: "Announcements", icon: Megaphone }
 ];
 
 export default function Dashboard() {
@@ -79,6 +79,9 @@ export default function Dashboard() {
 
   function canSeeSection(section) {
     if (section.name === "Overview") return true;
+
+    // Student modules are shown independently of staff permissions.
+    if (isStudent) return true;
 
     if (section.permission) {
       return hasPermission(section.permission, "view");
@@ -107,7 +110,7 @@ export default function Dashboard() {
   }
 
   function renderModule() {
-    // Students must never open staff management modules.
+    // Student workspace
     if (isStudent) {
       switch (active) {
         case "My Results":
@@ -136,6 +139,7 @@ export default function Dashboard() {
       }
     }
 
+    // Staff workspace
     switch (active) {
       case "Students":
         return <Students />;
@@ -284,7 +288,9 @@ export default function Dashboard() {
               <div className="welcome-card">
                 <div>
                   <span className="card-kicker">
-                    {isStudent ? "STUDENT LEARNING SPACE" : "INTEGRATED SCHOOL PLATFORM"}
+                    {isStudent
+                      ? "STUDENT LEARNING SPACE"
+                      : "INTEGRATED SCHOOL PLATFORM"}
                   </span>
 
                   <h2>
