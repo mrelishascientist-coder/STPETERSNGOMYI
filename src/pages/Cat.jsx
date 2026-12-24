@@ -16,21 +16,21 @@ export default function Cat({ item, isStaff }) {
   const id = item.id
 
   async function load() {
-    const c = await supabase.from('cats').select('*').eq('assignment_id', id).maybeSingle()
+    const c = await supabase.from('online_cats').select('*').eq('assignment_id', id).maybeSingle()
     if (c.error) return setMsg(c.error.message)
     setCat(c.data)
     if (!c.data) return
     const [q, t] = await Promise.all([
-      supabase.from('cat_questions').select('*').eq('assignment_id', id).order('created_at'),
-      supabase.from('cat_attempts').select('*').eq('assignment_id', id).order('email'),
+      supabase.from('online_cat_questions').select('*').eq('assignment_id', id).order('created_at'),
+      supabase.from('online_cat_attempts').select('*').eq('assignment_id', id).order('email'),
     ])
     setQuestions(q.data || []); setAttempts(t.data || [])
     if (!isStaff) { latest.current = t.data?.[0]?.answers || {}; setAnswers(latest.current) }
     if (isStaff) {
       const ids = (q.data || []).map((x) => x.id)
       const [k, m] = await Promise.all([
-        supabase.from('cat_keys').select('*').in('question_id', ids),
-        supabase.from('cat_marks').select('*').in('question_id', ids),
+        supabase.from('online_cat_keys').select('*').in('question_id', ids),
+        supabase.from('online_cat_marks').select('*').in('question_id', ids),
       ])
       setKeys(Object.fromEntries((k.data || []).map((x) => [x.question_id, x.correct])))
       setMarks(m.data || [])
@@ -38,7 +38,7 @@ export default function Cat({ item, isStaff }) {
       setNames(Object.fromEntries((r.data || []).map((x) => [x.auth_user_id, x.full_name])))
     }
     const s = {}
-    for (const a of t.data || []) s[a.student_id] = (await supabase.rpc('cat_score', { a: id, s: a.student_id })).data
+    for (const a of t.data || []) s[a.student_id] = (await supabase.rpc('online_cat_score', { a: id, s: a.student_id })).data
     setScores(s)
   }
   useEffect(() => { load() }, [id])
@@ -50,7 +50,7 @@ export default function Cat({ item, isStaff }) {
   async function save(finish) {
     const row = { answers: latest.current }
     if (finish) row.submitted_at = new Date().toISOString()
-    const { error } = await supabase.from('cat_attempts').update(row).eq('assignment_id', id).eq('student_id', mine.student_id)
+    const { error } = await supabase.from('online_cat_attempts').update(row).eq('assignment_id', id).eq('student_id', mine.student_id)
     setMsg(error ? error.message : finish ? 'CAT submitted.' : 'Saved.')
     if (finish) load()
   }
@@ -71,7 +71,7 @@ export default function Cat({ item, isStaff }) {
   async function create(e) {
     e.preventDefault()
     const f = new FormData(e.target)
-    const { error } = await supabase.from('cats').insert({ assignment_id: id, minutes: Number(f.get('minutes')),
+    const { error } = await supabase.from('online_cats').insert({ assignment_id: id, minutes: Number(f.get('minutes')),
       starts_at: new Date(f.get('start')).toISOString(), ends_at: new Date(f.get('end')).toISOString() })
     if (error) return setMsg(error.message)
     load()
@@ -84,11 +84,11 @@ export default function Cat({ item, isStaff }) {
     const options = f.get('options').split('\n').map((x) => x.trim()).filter(Boolean)
     const correct = options[Number(f.get('correct')) - 1]
     if (options.length && !correct) return setMsg('Give the number of the correct option.')
-    const { data, error } = await supabase.from('cat_questions').insert({ assignment_id: id, prompt: f.get('prompt'),
+    const { data, error } = await supabase.from('online_cat_questions').insert({ assignment_id: id, prompt: f.get('prompt'),
       options: options.length ? options : null, marks: Number(f.get('marks')) }).select('id').single()
     if (error) return setMsg(error.message)
     if (options.length) {
-      const k = await supabase.from('cat_keys').insert({ question_id: data.id, correct })
+      const k = await supabase.from('online_cat_keys').insert({ question_id: data.id, correct })
       if (k.error) return setMsg(k.error.message)
     }
     form.reset(); setMsg('Question added.'); load()
@@ -97,19 +97,19 @@ export default function Cat({ item, isStaff }) {
   async function markWritten(question_id, student_id, value, max) {
     if (value === '') return
     if (Number(value) > max) return setMsg(`That question is out of ${max}.`)
-    const { error } = await supabase.from('cat_marks').upsert({ question_id, student_id, marks: Number(value) })
+    const { error } = await supabase.from('online_cat_marks').upsert({ question_id, student_id, marks: Number(value) })
     if (error) return setMsg(error.message)
     load()
   }
 
   async function release() {
-    const { error } = await supabase.from('cats').update({ released: !cat.released }).eq('assignment_id', id)
+    const { error } = await supabase.from('online_cats').update({ released: !cat.released }).eq('assignment_id', id)
     if (error) return setMsg(error.message)
     load()
   }
 
   async function start() {
-    const { error } = await supabase.from('cat_attempts').insert({ assignment_id: id })
+    const { error } = await supabase.from('online_cat_attempts').insert({ assignment_id: id })
     if (error) return setMsg(error.message)
     load()
   }
