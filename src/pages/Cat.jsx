@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { parseCat } from '../lib/parseCat'
 
 export default function Cat({ item, isStaff }) {
   const [cat, setCat] = useState(null)
@@ -12,6 +13,8 @@ export default function Cat({ item, isStaff }) {
   const [answers, setAnswers] = useState({})
   const [left, setLeft] = useState(null)
   const [msg, setMsg] = useState('')
+  const [paper, setPaper] = useState('')
+  const [uploading, setUploading] = useState(false)
   const latest = useRef({})
   const id = item.id
 
@@ -94,6 +97,41 @@ export default function Cat({ item, isStaff }) {
     form.reset(); setMsg('Question added.'); load()
   }
 
+  async function readFile(e) {
+    const file = e.target.files[0]
+    if (file) setPaper(await file.text())
+    e.target.value = ''
+  }
+
+  async function uploadPaper() {
+    const { questions: list, errors } = parseCat(paper)
+    if (errors.length) return setMsg(errors.join(' '))
+    const marks = list.reduce((n, q) => n + q.marks, 0)
+    const warning = attempts.length ? ' Students have already started this CAT.' : ''
+    if (!window.confirm(`Add ${list.length} questions (${marks} marks)?${warning}`)) return
+    setUploading(true)
+    // one at a time, so created_at keeps the paper's order
+    let added = 0
+    let failure = ''
+    for (const q of list) {
+      const { data, error } = await supabase.from('online_cat_questions').insert({ assignment_id: id, prompt: q.prompt,
+        options: q.options.length ? q.options : null, marks: q.marks }).select('id').single()
+      if (error) { failure = error.message; break }
+      if (q.options.length) {
+        const k = await supabase.from('online_cat_keys').insert({ question_id: data.id, correct: q.correct[0] })
+        if (k.error) {
+          await supabase.from('online_cat_questions').delete().eq('id', data.id)
+          failure = k.error.message; break
+        }
+      }
+      added += 1
+    }
+    setUploading(false)
+    if (!failure) setPaper('')
+    setMsg(failure ? `Added ${added} of ${list.length}, then stopped: ${failure}` : `${added} questions added.`)
+    load()
+  }
+
   async function markWritten(question_id, student_id, value, max) {
     if (value === '') return
     if (Number(value) > max) return setMsg(`That question is out of ${max}.`)
@@ -143,6 +181,14 @@ export default function Cat({ item, isStaff }) {
 
       {isStaff && <>
         {questions.map((q, i) => <p key={q.id}>{i + 1}. {q.prompt} ({q.marks}){keys[q.id] ? ` Answer: ${keys[q.id]}` : ' Written'}</p>)}
+        <details>
+          <summary>Upload a whole CAT</summary>
+          <p>Number each question, put the marks in brackets and a * before the correct option. Leave out options for a written answer.</p>
+          <label className="wide">Text file (.txt)<input type="file" accept=".txt,text/plain" onChange={readFile} /></label>
+          <label className="wide">Or paste from Word<textarea rows={10} value={paper} onChange={(e) => setPaper(e.target.value)}
+            placeholder={'1. Which particle has a negative charge? (1 mark)\nA) Proton\n*B) Electron\nC) Neutron'} /></label>
+          <button type="button" disabled={uploading || !paper.trim()} onClick={uploadPaper}>{uploading ? 'Adding…' : 'Add all questions'}</button>
+        </details>
         <form onSubmit={addQuestion}>
           <label className="wide">Question<textarea name="prompt" required /></label>
           <label className="wide">Options, one per line (leave empty for a written answer)<textarea name="options" rows={4} /></label>
