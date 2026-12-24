@@ -28,6 +28,7 @@ import Academics from "./Academics";
 import Admissions from "./Admissions";
 import Announcements from "./Announcements";
 import Assignments from "./Assignments";
+import Cats from "./Cats";
 import Talent from "./Talent";
 import Library from "./Library";
 import Attendance from "./Attendance";
@@ -61,6 +62,7 @@ const STAFF_SECTIONS = [
   { name: "School Fees", icon: Receipt, permissions: ["fees.view"], view: Fees },
   { name: "Academics", icon: GraduationCap, permissions: ["academics.view"], view: Academics },
   { name: "Homework & Notes", icon: BookOpen, roles: ["admin", "teacher"], view: Assignments },
+  { name: "CATs", icon: ClipboardList, roles: ["admin", "teacher"], view: Cats },
   { name: "Talent Profile", icon: BookOpen, roles: ["admin", "teacher"], view: Talent },
   { name: "Library", icon: BookOpen, roles: ["admin", "teacher"], view: Library },
   { name: "Attendance", icon: ClipboardCheck, permissions: ["attendance.view"], view: Attendance },
@@ -97,6 +99,7 @@ const STUDENT_SECTIONS = [
   OVERVIEW,
   { name: "My Results", icon: GraduationCap, always: true, view: Academics },
   { name: "Homework & Notes", icon: BookOpen, always: true, view: Assignments },
+  { name: "CATs", icon: ClipboardList, always: true, view: Cats },
   { name: "Talent Profile", icon: BookOpen, always: true, view: Talent },
   { name: "Library", icon: BookOpen, always: true, view: Library },
   { name: "My Fees", icon: Receipt, always: true, view: StudentFees },

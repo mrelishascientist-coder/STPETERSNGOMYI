@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { supabase, SCHOOL_ID } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import StudentWork from './StudentWork'
-import Cat from './Cat'
 import './Assignments.css'
 
 const empty = { kind: 'homework', class_id: '', subject_id: '', title: '', instructions: '', due_date: '', link_url: '' }
@@ -78,7 +77,7 @@ export default function Assignments() {
     load()
   }
 
-  const shown = items.filter((a) => (tab === 'all' || (a.kind || 'homework') === tab) && (!classFilter || a.class_id === classFilter))
+  const shown = items.filter((a) => a.kind !== 'cat' && (tab === 'all' || (a.kind || 'homework') === tab) && (!classFilter || a.class_id === classFilter))
   const classOptions = classes.map((c) => <option key={c.id} value={c.id}>{c.class_name} {c.stream || ''}</option>)
 
   return (
@@ -112,7 +111,7 @@ export default function Assignments() {
           <h3>{a.title}</h3>
           <small>{[a.kind === 'notes' ? 'Notes' : 'Homework', className(a.class_id), subjectName(a.subject_id), a.due_date && `Due ${a.due_date}`].filter(Boolean).join(', ')}</small>
           <button type="button" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
-            {openId === a.id ? 'Close' : isStaff ? 'Manage work and CAT' : 'Open'}
+            {openId === a.id ? 'Close' : isStaff ? 'Manage work' : 'Open'}
           </button>
           {(isStaff || openId === a.id) && a.instructions && <p>{a.instructions}</p>}
           <div>
@@ -122,7 +121,6 @@ export default function Assignments() {
           </div>
           {openId === a.id && <>
             {(a.kind || 'homework') === 'homework' && <StudentWork item={a} isStaff={isStaff} />}
-            {(a.kind || 'homework') === 'homework' && <Cat item={a} isStaff={isStaff} />}
           </>}
         </article>
       ))}
