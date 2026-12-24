@@ -115,6 +115,12 @@ export default function Cat({ item, isStaff }) {
   }
 
   const total = questions.reduce((n, q) => n + Number(q.marks), 0)
+  const done = questions.filter((q) => String(answers[q.id] || '').trim()).length
+
+  const submit = () => {
+    const blank = questions.length - done
+    if (window.confirm(blank ? `${blank} question(s) not answered. Submit anyway?` : 'Submit your CAT?')) save(true)
+  }
 
   if (!cat) return isStaff ? (
     <details>
@@ -148,8 +154,12 @@ export default function Cat({ item, isStaff }) {
         {attempts.map((a) => (
           <div key={a.student_id}>
             <p><strong>{names[a.student_id] || a.email}</strong>: {scores[a.student_id] ?? 0} / {total}</p>
+            {questions.map((q, i) => q.options && (
+              <p key={q.id}>Q{i + 1}: {a.answers?.[q.id] || '(no answer)'}, {!keys[q.id] ? 'NO ANSWER KEY'
+                : a.answers?.[q.id]?.trim() === keys[q.id].trim() ? `correct (${q.marks})` : 'wrong (0)'}</p>
+            ))}
             {questions.filter((q) => !q.options).map((q) => (
-              <label key={q.id}>{q.prompt}: {a.answers[q.id] || '(no answer)'}
+              <label key={q.id}>{q.prompt}: {a.answers?.[q.id] || '(no answer)'}
                 <input type="number" min="0" max={q.marks} step="0.5"
                   defaultValue={marks.find((m) => m.question_id === q.id && m.student_id === a.student_id)?.marks ?? ''}
                   onBlur={(e) => markWritten(q.id, a.student_id, e.target.value, Number(q.marks))} />
@@ -163,6 +173,7 @@ export default function Cat({ item, isStaff }) {
       {!isStaff && !mine && <button type="button" className="primary" onClick={start}>Start CAT (one attempt)</button>}
       {running && <>
         <p><strong>Time left: {left == null ? '…' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</strong></p>
+        <p>Answered {done} of {questions.length}. Choose one option, or type in the box.</p>
         {questions.map((q, i) => (
           <fieldset key={q.id}>
             <legend>{i + 1}. {q.prompt} ({q.marks} marks)</legend>
@@ -172,7 +183,7 @@ export default function Cat({ item, isStaff }) {
             )) : <textarea rows={3} value={answers[q.id] || ''} onChange={(e) => choose(q.id, e.target.value)} onBlur={() => save(false)} />}
           </fieldset>
         ))}
-        <button type="button" className="primary" onClick={() => window.confirm('Submit your CAT?') && save(true)}>Submit CAT</button>
+        <button type="button" className="primary" onClick={submit}>Submit CAT</button>
       </>}
       {mine && !running && <p>{cat.released ? `Your score: ${scores[mine.student_id] ?? 0} / ${total}` : 'Your answers are in. Results are not released yet.'}</p>}
     </section>
