@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase, SCHOOL_ID } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
+import StudentWork from './StudentWork'
+import Cat from './Cat'
 import './Assignments.css'
 
 const empty = { kind: 'homework', class_id: '', subject_id: '', title: '', instructions: '', due_date: '', link_url: '' }
@@ -20,6 +22,7 @@ export default function Assignments() {
   const [classFilter, setClassFilter] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [openId, setOpenId] = useState(null)
 
   async function load() {
     const [c, s, a] = await Promise.all([
@@ -108,12 +111,19 @@ export default function Assignments() {
         <article key={a.id} className="hub-card">
           <h3>{a.title}</h3>
           <small>{[a.kind === 'notes' ? 'Notes' : 'Homework', className(a.class_id), subjectName(a.subject_id), a.due_date && `Due ${a.due_date}`].filter(Boolean).join(', ')}</small>
-          {a.instructions && <p>{a.instructions}</p>}
+          <button type="button" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
+            {openId === a.id ? 'Close' : isStaff ? 'Manage work and CAT' : 'Open'}
+          </button>
+          {(isStaff || openId === a.id) && a.instructions && <p>{a.instructions}</p>}
           <div>
-            {a.file_path && <button type="button" className="primary" onClick={() => download(a)}>Download {a.file_name}</button>}
-            {a.link_url && /^https?:/i.test(a.link_url) && <a href={a.link_url} target="_blank" rel="noreferrer">Open link</a>}
+            {(isStaff || openId === a.id) && a.file_path && <button type="button" className="primary" onClick={() => download(a)}>Download {a.file_name}</button>}
+            {(isStaff || openId === a.id) && a.link_url && /^https?:/i.test(a.link_url) && <a href={a.link_url} target="_blank" rel="noreferrer">Open link</a>}
             {isStaff && <button type="button" onClick={() => remove(a)}>Delete</button>}
           </div>
+          {openId === a.id && <>
+            {(a.kind || 'homework') === 'homework' && <StudentWork item={a} isStaff={isStaff} />}
+            {(a.kind || 'homework') === 'homework' && <Cat item={a} isStaff={isStaff} />}
+          </>}
         </article>
       ))}
     </div>
