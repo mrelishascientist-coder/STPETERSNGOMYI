@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  RefreshCw, Wallet, ArrowUpFromLine, ReceiptText
+  RefreshCw, Wallet, ArrowUpFromLine, ReceiptText, Printer
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
-import { printDocument, longDate } from "../lib/document";
+import { longDate } from "../lib/document";
+import { issueDocument } from "../lib/verified";
+import { fetchAll } from "../lib/fetchAll";
 
 const money = value =>
   new Intl.NumberFormat("en-KE", {
@@ -14,7 +16,7 @@ const money = value =>
   }).format(Number(value || 0));
 
 export default function Finance() {
-  const { role, student } = useAuth();
+  const { role, student, profile } = useAuth();
 
   const [balances, setBalances] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -24,6 +26,7 @@ export default function Finance() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [range, setRange] = useState({ from: "", to: "" });
 
   const [form, setForm] = useState({
     student_id: "",
@@ -121,9 +124,14 @@ export default function Finance() {
   const person = id =>
     balances.find(b => b.student_id === id);
 
+  const studentOf = id => {
+    const p = person(id) || (id === student?.id ? student : null);
+    return p ? { id, full_name: p.full_name, admission_number: p.admission_number } : null;
+  };
+
   const who = id => [
-    ["Student", person(id)?.full_name],
-    ["Admission number", person(id)?.admission_number]
+    ["Student", studentOf(id)?.full_name],
+    ["Admission number", studentOf(id)?.admission_number]
   ];
 
   const totalBalance = balances.reduce(
@@ -131,21 +139,36 @@ export default function Finance() {
     0
   );
 
+  // Every printout is registered with the school and carries a QR code anyone can scan to verify it.
+  // Admin and finance print official documents; a student prints a marked copy of their own.
+  async function issue(options) {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    const problem = await issueDocument({ official: canRecord, issuedBy: profile?.full_name || "", ...options });
+    setBusy(false);
+    if (problem) setError(problem);
+  }
+
+  const sum = (list, pick) => list.reduce((total, item) => total + Number(pick(item) || 0), 0);
+  const nameOf = id => studentOf(id)?.full_name || "—";
+  const admissionOf = id => studentOf(id)?.admission_number || "—";
+
   function printReceipt(tx) {
-    printDocument({
-      title: tx.transaction_type === "deposit"
-        ? "Official receipt"
-        : "Transaction voucher",
-      ref: tx.receipt_number,
+    issue({
+      docType: "receipt",
+      title: tx.transaction_type === "deposit" ? "Official receipt" : "Transaction voucher",
+      student: studentOf(tx.student_id),
       details: [
         ...who(tx.student_id),
+        ["Receipt number", tx.receipt_number],
         ["Transaction", tx.transaction_type],
-        ["Amount", money(tx.amount)],
         ["Method", tx.payment_method],
-        ["Reference", tx.reference_number || ""],
+        ["Reference", tx.reference_number || "—"],
         ["Transaction date", longDate(tx.created_at)],
-        ["Description", tx.description || ""]
+        ["Description", tx.description || "—"]
       ],
+      totals: [["Amount", money(tx.amount)]],
       signers: ["Received / issued by", "Parent / student"]
     });
   }
@@ -156,34 +179,131 @@ export default function Finance() {
       return;
     }
 
-    const { data, error: e } = await supabase
+    const { data, error: e } = await fetchAll(() => supabase
       .from("financial_transactions")
-      .select("created_at, receipt_number, transaction_type, payment_method, amount")
+      .select("id, created_at, receipt_number, transaction_type, payment_method, amount")
       .eq("school_id", SCHOOL_ID)
-      .eq("student_id", id)
-      .order("created_at")
-      .limit(1000);
+      .eq("student_id", id));
 
     if (e) {
       setError(e.message);
       return;
     }
 
-    printDocument({
+    const list = data.sort((x, y) => x.created_at.localeCompare(y.created_at));
+    const deposits = sum(list.filter(t => t.transaction_type === "deposit"), t => t.amount);
+    const withdrawn = sum(list.filter(t => String(t.transaction_type).includes("withdraw")), t => t.amount);
+
+    issue({
+      docType: "statement",
       title: "Student account statement",
-      details: [
-        ...who(id),
-        ["Available balance", money(person(id)?.available_balance)]
-      ],
+      student: studentOf(id),
+      details: [...who(id), ["Statement date", longDate()]],
       head: ["Date", "Receipt", "Type", "Method", "Amount"],
-      rows: (data || []).map(t => [
-        longDate(t.created_at),
-        t.receipt_number,
-        t.transaction_type,
-        t.payment_method,
-        money(t.amount)
-      ]),
-      signers: ["Accounts clerk", "Principal"]
+      rows: list.map(t => [longDate(t.created_at), t.receipt_number, t.transaction_type, t.payment_method, money(t.amount)]),
+      alignRight: [4],
+      totals: [["Total deposits", money(deposits)], ["Total withdrawals", money(withdrawn)], ["Available balance", money(person(id)?.available_balance)]]
+    });
+  }
+
+  // ----- Staff reports (admin and finance) -----
+
+  function printBalances() {
+    issue({
+      docType: "balances",
+      title: "Student account balances",
+      details: [["Students", String(balances.length)], ["Report date", longDate()]],
+      head: ["Admission no.", "Student", "Available balance"],
+      rows: balances.map(b => [b.admission_number, b.full_name, money(b.available_balance)]),
+      alignRight: [2],
+      totals: [["Students", String(balances.length)], ["Total held", money(totalBalance)]]
+    });
+  }
+
+  function printTransactions() {
+    issue({
+      docType: "transactions",
+      title: "Transactions report",
+      details: [["Showing", `Latest ${transactions.length} transactions`], ["Report date", longDate()]],
+      head: ["Date", "Receipt", "Student", "Type", "Method", "Amount"],
+      rows: transactions.map(t => [longDate(t.created_at), t.receipt_number, nameOf(t.student_id), t.transaction_type, t.payment_method, money(t.amount)]),
+      alignRight: [5],
+      totals: [["Transactions", String(transactions.length)], ["Total value", money(sum(transactions, t => t.amount))]]
+    });
+  }
+
+  const periodLabel = range.from || range.to ? `${range.from || "the beginning"} to ${range.to || "today"}` : "All dates";
+
+  function withinRange(query, column) {
+    let q = query;
+    if (range.from) q = q.gte(column, range.from);
+    if (range.to) q = q.lte(column, `${range.to}T23:59:59.999`);
+    return q;
+  }
+
+  async function printAllDeposits() {
+    setError("");
+    setBusy(true);
+    const { data, error: e } = await fetchAll(() => withinRange(supabase
+      .from("financial_transactions")
+      .select("id, student_id, payment_method, amount, receipt_number, reference_number, created_at")
+      .eq("school_id", SCHOOL_ID)
+      .eq("transaction_type", "deposit"), "created_at"));
+    setBusy(false);
+
+    if (e) return setError(e.message);
+
+    const list = data.sort((x, y) => x.created_at.localeCompare(y.created_at));
+    const cash = list.filter(t => t.payment_method === "cash");
+    issue({
+      docType: "all_deposits",
+      title: "Deposits report: all students",
+      details: [["Period", periodLabel], ["Students who paid", String(new Set(list.map(t => t.student_id)).size)]],
+      head: ["Date", "Receipt", "Adm. no.", "Student", "Method", "Reference", "Amount"],
+      rows: list.map(t => [longDate(t.created_at), t.receipt_number, admissionOf(t.student_id), nameOf(t.student_id), t.payment_method, t.reference_number || "", money(t.amount)]),
+      alignRight: [6],
+      totals: [["Deposits", String(list.length)], ["Total received", money(sum(list, t => t.amount))],
+        ["Cash", money(sum(cash, t => t.amount))], ["Cashless", money(sum(list, t => t.amount) - sum(cash, t => t.amount))]]
+    });
+  }
+
+  async function printAllWithdrawals() {
+    setError("");
+    setBusy(true);
+    const { data, error: e } = await fetchAll(() => withinRange(supabase
+      .from("withdrawal_requests")
+      .select("id, student_id, amount, purpose, status, requested_at, rejection_reason")
+      .eq("school_id", SCHOOL_ID), "requested_at"));
+    setBusy(false);
+
+    if (e) return setError(e.message);
+
+    const list = data.sort((x, y) => x.requested_at.localeCompare(y.requested_at));
+    const by = status => list.filter(w => w.status === status);
+    issue({
+      docType: "all_withdrawals",
+      title: "Withdrawals report: all students",
+      details: [["Period", periodLabel], ["Students who requested", String(new Set(list.map(w => w.student_id)).size)]],
+      head: ["Requested", "Adm. no.", "Student", "Purpose", "Status", "Amount"],
+      rows: list.map(w => [longDate(w.requested_at), admissionOf(w.student_id), nameOf(w.student_id), w.purpose,
+        w.rejection_reason ? `${w.status}: ${w.rejection_reason}` : w.status, money(w.amount)]),
+      alignRight: [5],
+      totals: [["Requests", String(list.length)], ["Paid out", money(sum(by("completed"), w => w.amount))],
+        ["Approved, unpaid", money(sum(by("approved"), w => w.amount))], ["Pending", money(sum(by("pending"), w => w.amount))]]
+    });
+  }
+
+  // A student's own withdrawal requests
+  function printMyWithdrawals() {
+    issue({
+      docType: "withdrawals",
+      title: "Withdrawal requests",
+      student: studentOf(student?.id),
+      details: who(student?.id),
+      head: ["Requested", "Purpose", "Status", "Amount"],
+      rows: withdrawals.map(w => [longDate(w.requested_at), w.purpose, w.rejection_reason ? `${w.status}: ${w.rejection_reason}` : w.status, money(w.amount)]),
+      alignRight: [3],
+      totals: [["Requests", String(withdrawals.length)], ["Paid out", money(sum(withdrawals.filter(w => w.status === "completed"), w => w.amount))]]
     });
   }
 
@@ -342,9 +462,30 @@ export default function Finance() {
           </p>
         </div>
 
-        <button className="refresh-button" onClick={load} disabled={loading}>
-          <RefreshCw size={15} /> Refresh
-        </button>
+        <div className="action-row">
+          {isStudent ? (
+            <>
+              <button className="primary-button" disabled={loading || busy || !student?.id} onClick={() => printStatement(student.id)}>
+                <Printer size={15} /> Print my statement
+              </button>
+              <button className="refresh-button" disabled={loading || busy || !withdrawals.length} onClick={printMyWithdrawals}>
+                <Printer size={15} /> Print withdrawals
+              </button>
+            </>
+          ) : canRecord && (
+            <>
+              <button className="primary-button" disabled={loading || busy || !balances.length} onClick={printBalances}>
+                <Printer size={15} /> Print balances
+              </button>
+              <button className="refresh-button" disabled={loading || busy || !transactions.length} onClick={printTransactions}>
+                <Printer size={15} /> Print transactions
+              </button>
+            </>
+          )}
+          <button className="refresh-button" onClick={load} disabled={loading}>
+            <RefreshCw size={15} /> Refresh
+          </button>
+        </div>
       </div>
 
       {error && <div className="error-message finance-alert">{error}</div>}
@@ -373,6 +514,34 @@ export default function Finance() {
         </div>
 
       </div>
+
+      {canRecord && (
+        <section className="finance-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Print reports for all students</h2>
+              <p>Every document is registered and carries a QR code. Leave the dates empty to include everything.</p>
+            </div>
+          </div>
+
+          <div className="deposit-form">
+            <div className="field">
+              <label>From</label>
+              <input type="date" value={range.from} max={range.to || undefined} onChange={e => setRange({ ...range, from: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>To</label>
+              <input type="date" value={range.to} min={range.from || undefined} onChange={e => setRange({ ...range, to: e.target.value })} />
+            </div>
+            <button type="button" className="primary-button" disabled={busy || loading} onClick={printAllDeposits}>
+              <Printer size={15} /> Print all deposits
+            </button>
+            <button type="button" className="primary-button" disabled={busy || loading} onClick={printAllWithdrawals}>
+              <Printer size={15} /> Print all withdrawals
+            </button>
+          </div>
+        </section>
+      )}
 
       {canRecord && (
         <section className="finance-panel">
