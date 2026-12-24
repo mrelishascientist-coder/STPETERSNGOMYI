@@ -20,6 +20,7 @@ import {
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import BulkAssignFees from "../components/BulkAssignFees";
+import { printHTML, SCHOOL_NAME } from "../lib/print";
 import "./Fees.css";
 
 const money = (amount) =>
@@ -926,6 +927,75 @@ export default function Fees() {
     printWindow.document.close();
   }
 
+  // Black-and-white A4 fee structure, one page per structure.
+  function printStructures(list) {
+    const pages = list.map((structure) => {
+      const continuing = structure.student_category === "continuing";
+      const lines = getStructureItems(structure.id).filter(
+        (item) => !(continuing && item.is_one_off)
+      );
+      const total = lines.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const status =
+        structure.status === "draft"
+          ? "DRAFT - proposed fees, not yet approved"
+          : structure.status === "archived"
+            ? "ARCHIVED - no longer in use"
+            : "";
+      const info = [
+        ["Structure", structure.structure_name],
+        ["Class", getClassName(structure.class_id)],
+        ["Academic year", getYearName(structure.academic_year_id)],
+        ["Term", getTermName(structure.term_id)],
+        ["Student category", structure.student_category],
+        ["Residence", structure.residence_type],
+      ];
+
+      return `<section>
+        <header><h1>${escapeHtml(SCHOOL_NAME)}</h1><h2>Fee Structure</h2></header>
+        ${status ? `<p class="status">${status}</p>` : ""}
+        <div class="info">${info
+          .map(([label, value]) => `<div><span>${label}</span><b>${escapeHtml(value || "-")}</b></div>`)
+          .join("")}</div>
+        <table>
+          <thead><tr><th class="no">No.</th><th>Fee item</th><th class="amt">Amount</th></tr></thead>
+          <tbody>${lines
+            .map((item, index) => `<tr><td class="no">${index + 1}</td><td>${escapeHtml(item.item_name)}${item.is_one_off ? " (paid once)" : ""}</td><td class="amt">${money(item.amount)}</td></tr>`)
+            .join("") || '<tr><td colspan="3">No fee items.</td></tr>'}
+            <tr class="total"><td colspan="2">TOTAL PAYABLE</td><td class="amt">${money(total)}</td></tr>
+          </tbody>
+        </table>
+        <div class="sign"><div>Student signature</div><div>Parent / guardian</div></div>
+        <div class="stamp">Official school stamp</div>
+        <footer>Printed on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</footer>
+      </section>`;
+    });
+
+    printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>Fee structure</title><style>
+      @page{size:A4;margin:14mm}
+      body{margin:0;font:13px/1.45 Arial,Helvetica,sans-serif;color:#000}
+      section+section{break-before:page}
+      header{text-align:center;border-bottom:4px double #000;padding-bottom:10px}
+      h1{margin:0;font-size:21px;text-transform:uppercase}
+      h2{margin:6px 0 0;font-size:15px;letter-spacing:4px;text-transform:uppercase}
+      .status{margin:12px 0 0;border:2px solid #000;padding:5px;text-align:center;font-weight:bold}
+      .info{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin:14px 0}
+      .info div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #000;padding:5px 0}
+      .info b{text-align:right;text-transform:capitalize}
+      table{width:100%;border-collapse:collapse}
+      thead{display:table-header-group}
+      tr{break-inside:avoid}
+      th,td{border:1px solid #000;padding:7px 9px;text-align:left}
+      th{border-bottom:3px solid #000;text-transform:uppercase;font-size:11px}
+      .no{width:40px;text-align:center}
+      .amt{width:150px;text-align:right;white-space:nowrap}
+      .total td{border-top:3px double #000;font-weight:bold;font-size:15px}
+      .sign{display:flex;gap:28px;margin-top:55px;break-inside:avoid}
+      .sign div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center;font-size:11px}
+      .stamp{width:32mm;height:32mm;border:1.5px dashed #000;border-radius:50%;margin:24px auto 0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;break-inside:avoid}
+      footer{margin-top:14px;text-align:center;font-size:10px}
+    </style></head><body>${pages.join("")}</body></html>`);
+  }
+
   function openAccountDetails(account) {
     setSelectedAccount(account);
     setShowAccountModal(true);
@@ -1150,6 +1220,15 @@ export default function Fees() {
                 <option value="published">Published</option>
                 <option value="archived">Archived</option>
               </select>
+
+              <button
+                onClick={() => printStructures(filteredStructures)}
+                disabled={!filteredStructures.length}
+                className={buttonPrimary}
+              >
+                <Printer size={16} />
+                Print all
+              </button>
             </div>
           </div>
 
@@ -1215,6 +1294,14 @@ export default function Fees() {
                             }
                           >
                             <Eye size={16} />
+                          </button>
+
+                          <button
+                            onClick={() => printStructures([structure])}
+                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                            title="Print fee structure"
+                          >
+                            <Printer size={16} />
                           </button>
 
                           {structure.status === "draft" && (
