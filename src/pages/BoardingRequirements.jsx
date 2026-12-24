@@ -18,6 +18,50 @@ import {
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
+import { printHTML, esc, SCHOOL_NAME } from "../lib/print";
+import "./Fees.css"; // the utility classes used on this page are defined there, under .fees-ui
+
+// Utility classes this page uses that Fees.css does not define.
+const EXTRA_CSS = String.raw`
+.fees-ui .col-span-full{grid-column:1/-1}
+.fees-ui .h-2{height:8px}.fees-ui .h-4{height:16px}.fees-ui .w-4{width:16px}.fees-ui .h-full{height:100%}.fees-ui .w-32{width:128px}
+.fees-ui .items-start{align-items:flex-start}
+.fees-ui .mt-4{margin-top:16px}.fees-ui .mt-5{margin-top:20px}.fees-ui .p-10{padding:40px}
+.fees-ui .space-y-1>*+*{margin-top:4px}.fees-ui .space-y-2>*+*{margin-top:8px}.fees-ui .space-y-3>*+*{margin-top:12px}
+.fees-ui .max-h-\[94vh\]{max-height:94vh}
+.fees-ui .bg-amber-100{background:#fef3c7}.fees-ui .bg-green-100{background:#dcfce7}.fees-ui .bg-green-50\/50{background:#f0fdf480}
+@media(min-width:640px){.fees-ui .sm\:flex-row{flex-direction:row}.fees-ui .sm\:items-center{align-items:center}.fees-ui .sm\:items-start{align-items:flex-start}}
+@media(min-width:768px){.fees-ui .md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.fees-ui .md\:flex-row>select{width:190px;flex:none}}
+@media(min-width:1024px){.fees-ui .lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1280px){.fees-ui .xl\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+`;
+
+// Black-and-white A4 printouts.
+function printPage(title, body) {
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page{size:A4;margin:14mm}
+    body{margin:0;font:12px/1.45 Arial,Helvetica,sans-serif;color:#000}
+    header{text-align:center;border-bottom:4px double #000;padding-bottom:10px;margin-bottom:14px}
+    h1{margin:0;font-size:20px;text-transform:uppercase}
+    h2{margin:6px 0 0;font-size:14px;letter-spacing:3px;text-transform:uppercase}
+    .info{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin-bottom:14px}
+    .info div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #000;padding:5px 0}
+    .info b{text-align:right;text-transform:capitalize}
+    table{width:100%;border-collapse:collapse}
+    thead{display:table-header-group}tr{break-inside:avoid}
+    th,td{border:1px solid #000;padding:6px 8px;text-align:left;vertical-align:top}
+    th{font-size:10.5px;text-transform:uppercase;border-bottom-width:2px}
+    .list td{height:8mm}
+    .sign{display:flex;gap:26px;margin-top:50px;break-inside:avoid}
+    .sign div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center;font-size:11px}
+    footer{margin-top:18px;text-align:center;font-size:10px}
+  </style></head><body>
+    <header><h1>${esc(SCHOOL_NAME)}</h1><h2>${esc(title)}</h2></header>
+    ${body}
+    <footer>Printed on ${today}</footer>
+  </body></html>`);
+}
 
 const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -471,77 +515,29 @@ export default function BoardingRequirements() {
 
   function printChecklist(checklist) {
     const student = getStudent(checklist.student_id);
-    const entries = getItemsForChecklist(checklist.id);
+    const info = [
+      ["Student", student?.full_name],
+      ["Admission number", student?.admission_number],
+      ["Class", getClassName(student?.class_id)],
+      ["Academic year", getYearName(checklist.academic_year_id)],
+      ["Category", checklist.student_category],
+      ["Status", checklist.status],
+    ];
+    printPage("Boarding requirements checklist", `
+      <div class="info">${info.map(([label, value]) => `<div><span>${label}</span><b>${esc(value || "-")}</b></div>`).join("")}</div>
+      <table><thead><tr><th>Requirement</th><th>Description</th><th>Type</th><th>Received?</th><th>Notes</th></tr></thead>
+      <tbody>${getItemsForChecklist(checklist.id).map((item) => `<tr><td>${esc(item.item_name)}</td><td>${esc(item.description || "-")}</td><td>${item.is_required ? "Required" : "Optional"}</td><td>${item.is_submitted ? "Yes" : "No"}</td><td>${esc(item.notes || "")}</td></tr>`).join("")}</tbody></table>
+      <div class="sign"><div>Boarding teacher</div><div>Student signature</div><div>Parent / guardian</div></div>`);
+  }
 
-    const rows = entries
-      .map(
-        (item) => `
-          <tr>
-            <td>${item.item_name}</td>
-            <td>${item.description || "-"}</td>
-            <td>${item.is_required ? "Required" : "Optional"}</td>
-            <td>${item.is_submitted ? "Received" : "Outstanding"}</td>
-            <td>${item.notes || "-"}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    const html = `
-      <html>
-      <head>
-        <title>Boarding Checklist</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 30px; color: #111827; }
-          h1, h2 { text-align: center; }
-          .details { margin: 25px 0; line-height: 1.8; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
-          th { background: #f1f5f9; }
-          .footer { margin-top: 40px; display: flex; justify-content: space-between; }
-        </style>
-      </head>
-      <body>
-        <h1>ST. PETERS NGONYI</h1>
-        <h2>BOARDING REQUIREMENTS CHECKLIST</h2>
-        <div class="details">
-          <strong>Student:</strong> ${student?.full_name || ""}<br/>
-          <strong>Admission Number:</strong> ${student?.admission_number || ""}<br/>
-          <strong>Class:</strong> ${getClassName(student?.class_id)}<br/>
-          <strong>Academic Year:</strong> ${getYearName(checklist.academic_year_id)}<br/>
-          <strong>Category:</strong> ${checklist.student_category}<br/>
-          <strong>Status:</strong> ${checklist.status}
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Requirement</th>
-              <th>Description</th>
-              <th>Type</th>
-              <th>Submission Status</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="footer">
-          <span>Parent/Guardian Signature: __________________</span>
-          <span>Received By: __________________</span>
-        </div>
-        <script>window.onload = () => window.print();</script>
-      </body>
-      </html>
-    `;
-
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-      fail("Please allow pop-ups to print checklists.");
-      return;
-    }
-
-    printWindow.document.write(html);
-    printWindow.document.close();
+  function printBoarders() {
+    printPage("Boarding students", `
+      <table class="list"><thead><tr><th>No.</th><th>Adm. no.</th><th>Student</th><th>Class</th><th>Checklist</th><th style="width:25%">Student signature</th></tr></thead>
+      <tbody>${filteredStudents.map((student, index) => {
+        const entry = checklists.find((item) => item.student_id === student.id);
+        return `<tr><td>${index + 1}</td><td>${esc(student.admission_number || "-")}</td><td>${esc(student.full_name)}</td><td>${esc(getClassName(student.class_id))}</td><td>${esc(entry?.status || "not created")}</td><td></td></tr>`;
+      }).join("")}</tbody></table>
+      <div class="sign"><div>Boarding teacher</div></div>`);
   }
 
   function openTemplateEditor(template = null) {
@@ -691,7 +687,7 @@ export default function BoardingRequirements() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[350px] items-center justify-center">
+      <div className="fees-ui flex min-h-[350px] items-center justify-center">
         <RefreshCw className="animate-spin text-blue-600" size={28} />
         <span className="ml-3 text-sm text-slate-500">
           Loading boarding requirements...
@@ -701,7 +697,8 @@ export default function BoardingRequirements() {
   }
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="fees-ui space-y-6 pb-10">
+      <style>{EXTRA_CSS}</style>
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
@@ -728,6 +725,11 @@ export default function BoardingRequirements() {
           >
             <RefreshCw size={16} />
             Refresh
+          </button>
+
+          <button onClick={printBoarders} disabled={!filteredStudents.length} className={secondaryButton}>
+            <Printer size={16} />
+            Print boarders
           </button>
 
           <button
