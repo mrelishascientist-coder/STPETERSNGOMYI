@@ -6,11 +6,13 @@ import {
   Search,
   Save,
   X,
-  ClipboardList
+  ClipboardList,
+  Printer
 } from "lucide-react";
 
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
+import { printHTML, esc, SCHOOL_NAME } from "../lib/print";
 
 const categories = [
   "Lateness",
@@ -31,6 +33,91 @@ const statuses = [
   "resolved",
   "referred"
 ];
+
+const CSS = `
+.dc{display:grid;gap:18px}.dc .welcome-row{margin:0;gap:14px;flex-wrap:wrap}.dc h1,.dc h2,.dc h3{margin-top:0}
+.dc .primary-button{margin:0;padding:11px 16px;font-size:12px}
+.dc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.dc-stats .finance-stat{border-top:3px solid #174f91}.dc-stats .finance-stat.pending{border-top-color:#d99a1b}.dc-stats .finance-stat.done{border-top-color:#208653}
+.dc-stats .pending .stat-icon{background:#fff6df;color:#8c6814}.dc-stats .done .stat-icon{background:#e7f7ef;color:#208653}
+.dc .finance-panel{margin:0}.dc .panel-heading{gap:12px;flex-wrap:wrap}
+.dc-search{display:flex;align-items:center;gap:8px;border:1px solid #dce4ee;border-radius:8px;padding:0 12px;color:#8a98a8;min-width:240px}
+.dc-search input{border:0;outline:0;padding:10px 0;width:100%;font-size:12px}
+.dc-search:focus-within{border-color:#3974ba}
+.dc-person{display:flex;align-items:center;gap:11px}.dc-person strong{display:block;font-size:12px;color:#203b5a}.dc-person small{color:#8a98a8}
+.dc .status-pill.under_investigation{background:#e9f1ff;color:#2861a2}.dc .status-pill.resolved{background:#e7f7ef;color:#208653}.dc .status-pill.referred{background:#f1ebff;color:#6340a8}
+.dc .mini-button{padding:8px 12px}
+.dc-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dc-wide{grid-column:1/-1}
+.dc .field textarea{width:100%;border:1px solid #dce4ee;border-radius:8px;padding:11px 12px;font:inherit;font-size:12px;color:#233c59;resize:vertical;outline:none}
+.dc .field textarea:focus{border-color:#3974ba}
+.dc-close{border:0;background:#f1f5f9;border-radius:8px;width:32px;height:32px;display:grid;place-items:center;color:#50647c;flex:none}
+.dc-actions{display:flex;justify-content:flex-end;gap:10px}
+.dc-overlay{position:fixed;inset:0;z-index:50;background:rgba(16,42,67,.55);display:grid;place-items:center;padding:16px}
+.dc-modal{background:#fff;border-radius:14px;padding:22px;width:min(640px,100%);max-height:90vh;overflow-y:auto}
+.dc-case{background:#f4f8fc;border-left:4px solid #174f91;border-radius:8px;padding:14px;margin-bottom:14px;font-size:12px;line-height:1.6}.dc-case p{margin:6px 0 0}
+.dc-check{display:flex;align-items:center;gap:8px;font-size:12px;color:#34516f}
+@media(max-width:640px){.dc-stats,.dc-form{grid-template-columns:1fr}.dc-search{width:100%}}
+`;
+
+// Black-and-white A4 printouts.
+function printPage(title, body) {
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page{size:A4;margin:14mm}
+    body{margin:0;font:12.5px/1.45 Arial,Helvetica,sans-serif;color:#000}
+    header{text-align:center;border-bottom:4px double #000;padding-bottom:10px;margin-bottom:14px}
+    h1{margin:0;font-size:20px;text-transform:uppercase}
+    h2{margin:6px 0 0;font-size:14px;letter-spacing:3px;text-transform:uppercase}
+    table{width:100%;border-collapse:collapse}
+    thead{display:table-header-group}tr{break-inside:avoid}
+    th,td{border:1px solid #000;padding:7px 8px;text-align:left;vertical-align:top;text-transform:none}
+    th{font-size:11px;border-bottom-width:2px}
+    .info th{width:32%;border-bottom-width:1px}
+    .list td{height:9mm}
+    h3{margin:14px 0 4px;font-size:11px;text-transform:uppercase}
+    .box{border:1px solid #000;padding:8px 10px;min-height:16mm;white-space:pre-wrap;overflow-wrap:anywhere}
+    .sign{display:flex;gap:26px;margin-top:52px;break-inside:avoid}
+    .sign div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center;font-size:11px}
+    footer{margin-top:18px;text-align:center;font-size:10px}
+  </style></head><body>
+    <header><h1>${esc(SCHOOL_NAME)}</h1><h2>${esc(title)}</h2></header>
+    ${body}
+    <footer>Confidential student record. Printed on ${today}.</footer>
+  </body></html>`);
+}
+
+const words = status => (status || "").replaceAll("_", " ");
+
+function printCase(item) {
+  const info = [
+    ["Student", item.student?.full_name],
+    ["Admission number", item.student?.admission_number],
+    ["Category", item.category],
+    ["Incident date", item.incident_date],
+    ["Location", item.incident_location],
+    ["Case status", words(item.status)],
+    ["Parent / guardian contacted", item.parent_contacted ? "Yes" : "No"]
+  ];
+  const sections = [
+    ["What happened", item.description],
+    ["Disciplinary action taken", item.action_taken],
+    ["Parent / guardian response", item.parent_response]
+  ];
+  printPage("Discipline case record", `
+    <table class="info">${info.map(([label, value]) => `<tr><th>${label}</th><td>${esc(value || "-")}</td></tr>`).join("")}</table>
+    ${sections.map(([label, value]) => `<h3>${label}</h3><div class="box">${esc(value || "")}</div>`).join("")}
+    <div class="sign"><div>Boarding teacher</div><div>Student signature</div><div>Parent / guardian</div></div>`);
+}
+
+function printCases(list) {
+  printPage("Discipline cases", `
+    <table class="list"><thead><tr><th>No.</th><th>Adm. no.</th><th>Student</th><th>Category</th><th>Date</th><th>Status</th><th style="width:22%">Student signature</th></tr></thead>
+    <tbody>${list.map((item, i) => `<tr><td>${i + 1}</td><td>${esc(item.student?.admission_number || "-")}</td><td>${esc(item.student?.full_name || "Unknown student")}</td><td>${esc(item.category)}</td><td>${esc(item.incident_date)}</td><td>${esc(words(item.status))}</td><td></td></tr>`).join("")}</tbody></table>
+    <div class="sign"><div>Boarding teacher</div></div>`);
+}
+
+const initials = name => (name || "?").split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 
 export default function Discipline() {
   const { user, role } = useAuth();
@@ -241,112 +328,70 @@ export default function Discipline() {
   }
 
   if (loading) {
-    return (
-      <div className="p-6 text-center">
-        <RefreshCw className="animate-spin mx-auto mb-2" />
-        Loading discipline records...
-      </div>
-    );
+    return <p className="table-empty">Loading discipline records…</p>;
   }
 
+  const count = status => incidents.filter(i => i.status === status).length;
+
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="dc">
+      <style>{CSS}</style>
 
-      {/* HEADER */}
-      <div className="flex flex-wrap justify-between items-center gap-4">
+      <div className="welcome-row">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="text-red-600" size={28} />
-            <h1 className="text-2xl font-bold">
-              Discipline Management
-            </h1>
-          </div>
-
-          <p className="text-gray-500 mt-1">
-            Report, investigate and manage student discipline cases.
-          </p>
+          <p className="eyebrow">STUDENT CONDUCT</p>
+          <h1>Discipline Management</h1>
+          <p className="muted">Report, investigate and manage student discipline cases.</p>
         </div>
-
-        <div className="flex gap-2">
-          <button
-            onClick={loadData}
-            className="border rounded-lg px-4 py-2 flex items-center gap-2"
-          >
-            <RefreshCw size={16} />
-            Refresh
+        <div className="action-row">
+          <button className="refresh-button" onClick={loadData}>
+            <RefreshCw size={15} /> Refresh
           </button>
-
-          <button
-            onClick={() => setShowForm(true)}
-            className="bg-blue-600 text-white rounded-lg px-4 py-2 flex items-center gap-2"
-          >
-            <Plus size={18} />
-            Report Incident
+          <button className="primary-button" onClick={() => setShowForm(true)}>
+            <Plus size={16} /> Report incident
           </button>
         </div>
       </div>
 
-      {/* MESSAGE */}
-      {message && (
-        <div className="bg-blue-50 border border-blue-200 text-blue-800 p-3 rounded-lg">
-          {message}
-        </div>
-      )}
+      {message && <div className="success-message" role="status">{message}</div>}
 
-      {/* SUMMARY */}
       {isManager && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-gray-500 text-sm">Total Cases</p>
-            <h2 className="text-3xl font-bold mt-2">
-              {incidents.length}
-            </h2>
+        <div className="dc-stats">
+          <div className="finance-stat">
+            <span className="stat-icon"><ClipboardList size={19} /></span>
+            <span className="stat-label">Total cases</span>
+            <strong>{incidents.length}</strong>
           </div>
-
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-gray-500 text-sm">Pending Cases</p>
-            <h2 className="text-3xl font-bold text-orange-600 mt-2">
-              {incidents.filter(i => i.status === "pending").length}
-            </h2>
+          <div className="finance-stat pending">
+            <span className="stat-icon"><ShieldAlert size={19} /></span>
+            <span className="stat-label">Pending cases</span>
+            <strong>{count("pending")}</strong>
           </div>
-
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-gray-500 text-sm">Resolved Cases</p>
-            <h2 className="text-3xl font-bold text-green-600 mt-2">
-              {incidents.filter(i => i.status === "resolved").length}
-            </h2>
+          <div className="finance-stat done">
+            <span className="stat-icon"><Save size={19} /></span>
+            <span className="stat-label">Resolved cases</span>
+            <strong>{count("resolved")}</strong>
           </div>
         </div>
       )}
 
-      {/* INCIDENT FORM */}
       {showForm && (
-        <div className="bg-white border rounded-xl p-5 space-y-4">
-          <div className="flex justify-between items-center">
-            <h2 className="font-bold text-lg">
-              Report a Discipline Incident
-            </h2>
-
-            <button onClick={() => setShowForm(false)}>
-              <X />
+        <section className="finance-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Report a discipline incident</h2>
+              <p>Fields marked * are required.</p>
+            </div>
+            <button type="button" className="dc-close" aria-label="Close form" onClick={() => setShowForm(false)}>
+              <X size={16} />
             </button>
           </div>
 
-          <form onSubmit={submitIncident} className="space-y-4">
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Student *
-              </label>
-
-              <select
-                value={form.student_id}
-                onChange={e => updateForm("student_id", e.target.value)}
-                className="w-full border rounded-lg p-3"
-                required
-              >
+          <form onSubmit={submitIncident} className="dc-form">
+            <div className="field dc-wide">
+              <label>Student *</label>
+              <select required value={form.student_id} onChange={e => updateForm("student_id", e.target.value)}>
                 <option value="">Select student</option>
-
                 {students.map(student => (
                   <option key={student.id} value={student.id}>
                     {student.full_name} — {student.admission_number || "No admission number"}
@@ -354,319 +399,158 @@ export default function Discipline() {
                 ))}
               </select>
             </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Incident Category *
-                </label>
-
-                <select
-                  value={form.category}
-                  onChange={e => updateForm("category", e.target.value)}
-                  className="w-full border rounded-lg p-3"
-                  required
-                >
-                  <option value="">Select category</option>
-
-                  {categories.map(category => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Incident Date *
-                </label>
-
-                <input
-                  type="date"
-                  value={form.incident_date}
-                  onChange={e => updateForm("incident_date", e.target.value)}
-                  className="w-full border rounded-lg p-3"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Location
-              </label>
-
-              <input
-                type="text"
-                value={form.incident_location}
-                onChange={e => updateForm("incident_location", e.target.value)}
-                placeholder="e.g. Classroom, playground, dormitory"
-                className="w-full border rounded-lg p-3"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Incident Description *
-              </label>
-
-              <textarea
-                value={form.description}
-                onChange={e => updateForm("description", e.target.value)}
-                rows={5}
-                placeholder="Describe what happened objectively..."
-                className="w-full border rounded-lg p-3"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="bg-blue-600 text-white rounded-lg px-5 py-3 flex items-center gap-2 disabled:opacity-50"
-            >
-              <Save size={18} />
-              {saving ? "Submitting..." : "Submit Incident Report"}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* MANAGER CASE LIST */}
-      {isManager && (
-        <div className="bg-white border rounded-xl overflow-hidden">
-
-          <div className="p-4 border-b flex flex-wrap justify-between items-center gap-3">
-            <h2 className="font-bold text-lg flex items-center gap-2">
-              <ClipboardList size={20} />
-              Discipline Cases
-            </h2>
-
-            <div className="relative">
-              <Search
-                size={17}
-                className="absolute left-3 top-3 text-gray-400"
-              />
-
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search cases..."
-                className="border rounded-lg pl-9 pr-3 py-2"
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="text-left p-3">Student</th>
-                  <th className="text-left p-3">Category</th>
-                  <th className="text-left p-3">Date</th>
-                  <th className="text-left p-3">Status</th>
-                  <th className="text-left p-3">Action</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredIncidents.map(item => (
-                  <tr key={item.id} className="border-t">
-                    <td className="p-3">
-                      <div className="font-medium">
-                        {item.student?.full_name || "Unknown student"}
-                      </div>
-                      <div className="text-gray-500 text-xs">
-                        {item.student?.admission_number || ""}
-                      </div>
-                    </td>
-
-                    <td className="p-3">{item.category}</td>
-
-                    <td className="p-3">{item.incident_date}</td>
-
-                    <td className="p-3 capitalize">
-                      {statusLabel(item.status)}
-                    </td>
-
-                    <td className="p-3">
-                      <button
-                        onClick={() => setSelectedIncident({
-                          ...item
-                        })}
-                        className="text-blue-600 font-medium"
-                      >
-                        Manage Case
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-
-                {filteredIncidents.length === 0 && (
-                  <tr>
-                    <td colSpan="5" className="text-center p-8 text-gray-500">
-                      No discipline cases found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TEACHER VIEW */}
-      {!isManager && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-5">
-          <h3 className="font-semibold">Incident Reporting</h3>
-          <p className="text-sm text-gray-600 mt-1">
-            Submit an incident report using the button above. Discipline
-            officers and school administrators will review and manage the case.
-          </p>
-        </div>
-      )}
-
-      {/* CASE MANAGEMENT */}
-      {selectedIncident && isManager && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
-
-            <div className="flex justify-between items-center">
-              <h2 className="text-xl font-bold">
-                Manage Discipline Case
-              </h2>
-
-              <button onClick={() => setSelectedIncident(null)}>
-                <X />
-              </button>
-            </div>
-
-            <div className="bg-gray-50 rounded-lg p-4">
-              <p className="font-semibold">
-                {selectedIncident.student?.full_name}
-              </p>
-
-              <p className="text-sm text-gray-500">
-                {selectedIncident.category} · {selectedIncident.incident_date}
-              </p>
-
-              <p className="mt-3 text-sm">
-                {selectedIncident.description}
-              </p>
-
-              {selectedIncident.incident_location && (
-                <p className="text-sm text-gray-500 mt-2">
-                  Location: {selectedIncident.incident_location}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Case Status
-              </label>
-
-              <select
-                value={selectedIncident.status}
-                onChange={e => setSelectedIncident({
-                  ...selectedIncident,
-                  status: e.target.value
-                })}
-                className="w-full border rounded-lg p-3"
-              >
-                {statuses.map(status => (
-                  <option key={status} value={status}>
-                    {statusLabel(status)}
-                  </option>
-                ))}
+            <div className="field">
+              <label>Category *</label>
+              <select required value={form.category} onChange={e => updateForm("category", e.target.value)}>
+                <option value="">Select category</option>
+                {categories.map(category => <option key={category} value={category}>{category}</option>)}
               </select>
             </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Disciplinary Action Taken
-              </label>
-
-              <textarea
-                value={selectedIncident.action_taken || ""}
-                onChange={e => setSelectedIncident({
-                  ...selectedIncident,
-                  action_taken: e.target.value
-                })}
-                rows={3}
-                className="w-full border rounded-lg p-3"
-                placeholder="e.g. Verbal warning, counselling, parent meeting..."
-              />
+            <div className="field">
+              <label>Incident date *</label>
+              <input type="date" required value={form.incident_date} onChange={e => updateForm("incident_date", e.target.value)} />
             </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Investigation Notes
-              </label>
-
-              <textarea
-                value={selectedIncident.investigation_notes || ""}
-                onChange={e => setSelectedIncident({
-                  ...selectedIncident,
-                  investigation_notes: e.target.value
-                })}
-                rows={3}
-                className="w-full border rounded-lg p-3"
-                placeholder="Record investigation findings..."
-              />
+            <div className="field dc-wide">
+              <label>Location</label>
+              <input type="text" value={form.incident_location} placeholder="e.g. Classroom, playground, dormitory"
+                onChange={e => updateForm("incident_location", e.target.value)} />
             </div>
+            <div className="field dc-wide">
+              <label>What happened *</label>
+              <textarea required rows={4} value={form.description} placeholder="Describe what happened objectively…"
+                onChange={e => updateForm("description", e.target.value)} />
+            </div>
+            <div className="dc-wide dc-actions">
+              <button type="submit" className="primary-button" disabled={saving}>
+                <Save size={16} /> {saving ? "Submitting…" : "Submit report"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={selectedIncident.parent_contacted || false}
-                onChange={e => setSelectedIncident({
-                  ...selectedIncident,
-                  parent_contacted: e.target.checked
-                })}
-              />
-              Parent or guardian contacted
+      {isManager ? (
+        <section className="finance-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Discipline cases</h2>
+              <p>{filteredIncidents.length} shown</p>
+            </div>
+            <button className="refresh-button" disabled={!filteredIncidents.length} onClick={() => printCases(filteredIncidents)}>
+              <Printer size={15} /> Print list
+            </button>
+            <label className="dc-search">
+              <Search size={15} />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, number, category…" aria-label="Search cases" />
             </label>
+          </div>
 
+          {filteredIncidents.length ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Student</th><th>Category</th><th>Date</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  {filteredIncidents.map(item => (
+                    <tr key={item.id}>
+                      <td>
+                        <div className="dc-person">
+                          <span className="avatar">{initials(item.student?.full_name)}</span>
+                          <div>
+                            <strong>{item.student?.full_name || "Unknown student"}</strong>
+                            <small>{item.student?.admission_number || ""}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{item.category}</td>
+                      <td>{item.incident_date}</td>
+                      <td><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></td>
+                      <td>
+                        <div className="action-row">
+                          <button className="mini-button approve" onClick={() => setSelectedIncident({ ...item })}>
+                            Manage case
+                          </button>
+                          <button className="mini-button approve" onClick={() => printCase(item)}>
+                            Print
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="table-empty">No discipline cases found.</p>
+          )}
+        </section>
+      ) : (
+        <section className="finance-panel">
+          <div className="panel-heading">
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Parent/Guardian Response
+              <h2>Incident reporting</h2>
+              <p>Use “Report incident” above. Discipline officers and school administrators will review and manage the case.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {selectedIncident && isManager && (
+        <div className="dc-overlay">
+          <div className="dc-modal" role="dialog" aria-modal="true" aria-label="Manage discipline case">
+            <div className="panel-heading">
+              <h2>Manage discipline case</h2>
+              <button type="button" className="dc-close" aria-label="Close" onClick={() => setSelectedIncident(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="dc-case">
+              <strong>{selectedIncident.student?.full_name}</strong>
+              <div>{selectedIncident.category} · {selectedIncident.incident_date}</div>
+              <p>{selectedIncident.description}</p>
+              {selectedIncident.incident_location && <p>Location: {selectedIncident.incident_location}</p>}
+            </div>
+
+            <div className="dc-form">
+              <div className="field dc-wide">
+                <label>Case status</label>
+                <select value={selectedIncident.status}
+                  onChange={e => setSelectedIncident({ ...selectedIncident, status: e.target.value })}>
+                  {statuses.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
+                </select>
+              </div>
+              <div className="field dc-wide">
+                <label>Disciplinary action taken</label>
+                <textarea rows={3} value={selectedIncident.action_taken || ""} placeholder="e.g. Verbal warning, counselling, parent meeting…"
+                  onChange={e => setSelectedIncident({ ...selectedIncident, action_taken: e.target.value })} />
+              </div>
+              <div className="field dc-wide">
+                <label>Investigation notes</label>
+                <textarea rows={3} value={selectedIncident.investigation_notes || ""} placeholder="Record investigation findings…"
+                  onChange={e => setSelectedIncident({ ...selectedIncident, investigation_notes: e.target.value })} />
+              </div>
+              <label className="dc-check dc-wide">
+                <input type="checkbox" checked={selectedIncident.parent_contacted || false}
+                  onChange={e => setSelectedIncident({ ...selectedIncident, parent_contacted: e.target.checked })} />
+                Parent or guardian contacted
               </label>
-
-              <textarea
-                value={selectedIncident.parent_response || ""}
-                onChange={e => setSelectedIncident({
-                  ...selectedIncident,
-                  parent_response: e.target.value
-                })}
-                rows={2}
-                className="w-full border rounded-lg p-3"
-              />
+              <div className="field dc-wide">
+                <label>Parent / guardian response</label>
+                <textarea rows={2} value={selectedIncident.parent_response || ""}
+                  onChange={e => setSelectedIncident({ ...selectedIncident, parent_response: e.target.value })} />
+              </div>
+              <div className="dc-wide dc-actions">
+                <button type="button" className="refresh-button" onClick={() => setSelectedIncident(null)}>Cancel</button>
+                <button type="button" className="primary-button" onClick={updateIncident} disabled={saving}>
+                  <Save size={16} /> {saving ? "Saving…" : "Save changes"}
+                </button>
+              </div>
             </div>
-
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setSelectedIncident(null)}
-                className="border rounded-lg px-4 py-2"
-              >
-                Cancel
-              </button>
-
-              <button
-                onClick={updateIncident}
-                disabled={saving}
-                className="bg-blue-600 text-white rounded-lg px-5 py-2 flex items-center gap-2"
-              >
-                <Save size={17} />
-                {saving ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }
