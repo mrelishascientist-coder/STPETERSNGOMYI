@@ -66,8 +66,8 @@ div.run{margin-top:14px}`;
 // Registers the document with the school, then opens the print window.
 // Returns an error message, or null when it printed.
 export async function issueDocument({
-  docType, title, office = "Office of Finance", details = [], head, rows, alignRight = [],
-  totals = [], note = "", signers = ["Accounts clerk", "Principal"], official, student = null, issuedBy = ""
+  docType, title, office = "Office of Boarding", details = [], head, rows, alignRight = [],
+  totals = [], note = "", official, student = null, issuedBy = ""
 }) {
   const ref = newRef();
   const checksum = await sha256(JSON.stringify({ title, details, head, rows, totals, note }));
@@ -82,7 +82,7 @@ export async function issueDocument({
   // Printouts are filed as hard copies, so students sign them: one line each on lists
   // of students, or a signature line on a student's own document.
   const isList = Boolean(head?.includes("Student"));
-  const signLines = isList ? signers : [...signers.filter(s => s !== "Parent / student"), "Student signature"];
+  const signLines = isList ? ["Boarding teacher"] : ["Boarding teacher", "Student signature"];
   const columns = isList ? [...head, "Student signature"] : head;
   const bodyRows = isList ? rows.map(r => [...r, ""]) : rows;
 

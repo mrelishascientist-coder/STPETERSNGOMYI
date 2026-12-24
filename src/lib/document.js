@@ -18,10 +18,10 @@ footer{margin-top:24px;font-size:10px;text-align:center;color:#555}`;
 export const longDate = v => new Date(v || Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 // details: [[label, value]]; head and rows: the main table; signers: names under the signature lines
-export function printDocument({ title, ref, details = [], head, rows, note = "", signers }) {
+export function printDocument({ office = "Office of the Principal", title, ref, details = [], head, rows, note = "", signers }) {
   const tr = (cells, tag) => `<tr>${cells.map(c => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
   printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
-<header><h1>${esc(SCHOOL_NAME)}</h1><div>Office of the Principal</div></header>
+<header><h1>${esc(SCHOOL_NAME)}</h1><div>${esc(office)}</div></header>
 <h2>${esc(title)}</h2>
 <div class="meta"><span>${ref ? `Ref: ${esc(ref)}` : ""}</span><span>Date: ${longDate()}</span></div>
 ${details.length ? `<table>${details.map(d => `<tr><th style="width:32%">${esc(d[0])}</th><td>${esc(d[1])}</td></tr>`).join("")}</table>` : ""}
