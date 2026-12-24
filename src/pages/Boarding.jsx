@@ -44,11 +44,11 @@ export default function Boarding() {
 
   const printPass = l => {
     const s = data.students.find(x => x.id === l.student_id);
-    printDocument({ title: "Student leave-out pass", ref: `LO-${l.id.slice(0, 8).toUpperCase()}`,
+    printDocument({ office: "Office of Boarding", title: "Student leave-out pass", ref: `LO-${l.id.slice(0, 8).toUpperCase()}`,
       details: [["Student", s?.full_name], ["Admission number", s?.admission_number], ["Reason", l.reason],
         ["Date issued", longDate(l.created_at)], ["Expected back", longDate(l.due_back)], ["Time left school", ""], ["Time returned", ""]],
       note: "The above student has permission to be away from school and must report back by the date shown, presenting this pass.",
-      signers: ["Boarding master", "Principal", "Parent / guardian"] });
+      signers: ["Boarding teacher", "Student signature", "Parent / guardian"] });
   };
   async function issue() {
     setBusy(true); setError("");
