@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { printDocument, longDate } from "../lib/document";
+import { SCHOOL_NAME } from "../lib/print";
 
 const tabs = ["Dormitories", "Leave-outs", "Welfare log"];
 const date = value => value ? new Date(value).toLocaleDateString("en-KE", { dateStyle: "medium" }) : "";
@@ -44,10 +45,15 @@ export default function Boarding() {
 
   const printPass = l => {
     const s = data.students.find(x => x.id === l.student_id);
-    printDocument({ office: "Office of Boarding", title: "Student leave-out pass", ref: `LO-${l.id.slice(0, 8).toUpperCase()}`,
-      details: [["Student", s?.full_name], ["Admission number", s?.admission_number], ["Reason", l.reason],
-        ["Date issued", longDate(l.created_at)], ["Expected back", longDate(l.due_back)], ["Time left school", ""], ["Time returned", ""]],
-      note: "The above student has permission to be away from school and must report back by the date shown, presenting this pass.",
+    printDocument({ office: "Office of Boarding", title: "Student leave-out pass", qr: `${window.location.origin}/?verify=LO-${l.id}`, ref: `LO-${l.id.slice(0, 8).toUpperCase()}`,
+      letter: [
+        "**TO WHOM IT MAY CONCERN**",
+        `This is to certify that **${s?.full_name || ""}**, admission number **${s?.admission_number || ""}**, is a student of ${SCHOOL_NAME}.`,
+        `The student has been granted permission to leave on **${longDate(l.created_at)}** for the following purpose: **${l.reason}**.`,
+        `The student is expected to report back to the Boarding Office on or before **${longDate(l.due_back)}** and to present this pass on arrival.`,
+        "Time left school: ____________________        Time returned: ____________________",
+        "Any assistance accorded to the student while on this permission is appreciated."
+      ],
       signers: ["Boarding teacher", "Student signature", "Parent / guardian"] });
   };
   async function issue() {
@@ -104,7 +110,7 @@ export default function Boarding() {
     {tab === "Leave-outs" && <div className="finance-panel">
       <form className="deposit-form" onSubmit={submit(issue)}>
         {studentSelect(data.students.filter(s => !out.some(l => l.student_id === s.id)))}
-        {input("reason", "Reason")}{input("due_back", "Due back", { type: "date", min: today() })}{save("Issue leave-out")}</form>
+        {input("reason", "Purpose", { placeholder: "e.g. Going home, mending clothes" })}{input("due_back", "Due back", { type: "date", min: today() })}{save("Issue leave-out")}</form>
       {table(["Student", "Reason", "Due back", "Status", "Pass"], data.leaves.map(l => <tr key={l.id}><td>{nameOf(l.student_id)}</td><td>{l.reason}</td><td>{date(l.due_back)}</td>
         <td>{l.returned_at ? `Returned ${date(l.returned_at)}` : <>{l.due_back < today() && <strong style={{ color: "#b42318" }}>Overdue </strong>}
           <button className="mini-button approve" disabled={busy} onClick={() => run(supabase.from("leave_outs").update({ returned_at: new Date().toISOString() }).eq("id", l.id))}>Mark returned</button></>}</td><td><button className="mini-button approve" onClick={() => printPass(l)}>Print</button></td></tr>),
