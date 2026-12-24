@@ -58,6 +58,9 @@ tr{break-inside:avoid}
 tfoot{display:table-footer-group}
 .run{border-top:1px solid #b8892b;padding:4px 0 0;text-align:center;font:8.5px Arial,sans-serif;color:#5b6b80;background:#fff}
 td.run{border-bottom:0}
+.signlist td{height:11mm;vertical-align:bottom}
+.signlist th:last-child,.signlist td:last-child{width:45mm}
+.signlist td:last-child:not(.run){border-bottom:1px solid #16202e;border-left:1px solid #d3dae4}
 div.run{margin-top:14px}`;
 
 // Registers the document with the school, then opens the print window.
@@ -76,25 +79,32 @@ export async function issueDocument({
   if (error) return `The document was not printed because it could not be registered: ${error.message}`;
 
   const url = `${window.location.origin}/?verify=${encodeURIComponent(ref)}`;
+  // Printouts are filed as hard copies, so students sign them: one line each on lists
+  // of students, or a signature line on a student's own document.
+  const isList = Boolean(head?.includes("Student"));
+  const signLines = isList ? signers : [...signers.filter(s => s !== "Parent / student"), "Student signature"];
+  const columns = isList ? [...head, "Student signature"] : head;
+  const bodyRows = isList ? rows.map(r => [...r, ""]) : rows;
+
   const cell = (c, i, tag) => `<${tag}${alignRight.includes(i) ? ' class="r"' : ""}>${esc(c)}</${tag}>`;
   const row = (cells, tag) => `<tr>${cells.map((c, i) => cell(c, i, tag)).join("")}</tr>`;
 
   const runLine = `${esc(SCHOOL_NAME)} | ${esc(ref)} | Checksum ${checksum.slice(0, 16).toUpperCase()} | ${issuedBy ? `Issued by ${esc(issuedBy)} | ` : ""}Verify at ${esc(window.location.host)}`;
 
-  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} ${esc(ref)}</title><style>${CSS}</style></head><body>
+  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} ${esc(ref)}</title><style>${CSS}${isList ? "@page{size:A4 landscape}" : ""}</style></head><body>
 <div class="wm">${official ? "OFFICIAL" : "COPY"}</div>
 <header><div class="crest">SPN</div><div class="head"><div class="office">${esc(office)}</div><h1>${esc(SCHOOL_NAME)}</h1></div>
 <div class="refbox">Reference<b>${esc(ref)}</b>${longDate()}</div></header>
 <h2>${esc(title)}</h2>
 <span class="badge ${official ? "official" : "copy"}">${official ? "Official document" : "Account holder copy - not an official document"}</span>
 ${details.length ? `<div class="info">${details.map(d => `<div><span>${esc(d[0])}</span><b>${esc(d[1])}</b></div>`).join("")}</div>` : ""}
-${head ? `<table><thead>${row(head, "th")}</thead><tbody>${rows.length ? rows.map(r => row(r, "td")).join("") : `<tr><td colspan="${head.length}" style="text-align:center;padding:14px">No records for this period.</td></tr>`}</tbody><tfoot><tr><td colspan="${head.length}" class="run">${runLine}</td></tr></tfoot></table>` : ""}
+${head ? `<table${isList ? ' class="signlist"' : ""}><thead>${row(columns, "th")}</thead><tbody>${rows.length ? bodyRows.map(r => row(r, "td")).join("") : `<tr><td colspan="${columns.length}" style="text-align:center;padding:14px">No records for this period.</td></tr>`}</tbody><tfoot><tr><td colspan="${columns.length}" class="run">${runLine}</td></tr></tfoot></table>` : ""}
 ${totals.length ? `<div class="totals">${totals.map(t => `<div><small>${esc(t[0])}</small><strong>${esc(t[1])}</strong></div>`).join("")}</div>` : ""}
 ${note ? `<p class="note">${esc(note)}</p>` : ""}
 <div class="bottom">
 <div class="qr">${qrSvg(url)}Scan to verify<br><b>${esc(ref)}</b></div>
 <div class="stamp">Official<br>school stamp</div>
-<div class="sigs">${signers.map(s => `<div>${esc(s)}</div>`).join("")}</div>
+<div class="sigs">${signLines.map(s => `<div>${esc(s)}</div>`).join("")}</div>
 </div>
 ${head ? "" : `<div class="run">${runLine}</div>`}
 </body></html>`);
