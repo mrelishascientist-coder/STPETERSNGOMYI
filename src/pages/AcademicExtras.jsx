@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { Plus, Save, Printer, Trash2 } from "lucide-react";
 import { supabase, SCHOOL_ID } from "../lib/supabase";
-import { gradeFor } from "../lib/grading";
+import { gradeFor, overallResult } from "../lib/grading";
 import { printTranscripts } from "./transcript";
 
 // How a subject's overall mark is made up. Change this one number to match school policy.
@@ -373,17 +373,9 @@ export function Transcript({ data, isStudent }) {
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
 
-    const overall = mean(
-      rows.map(r => r.overall).filter(v => v !== null)
-    );
-
     return {
       rows,
-      overall,
-      grade: gradeFor(
-        overall,
-        curriculumOf(data, student.class_id)
-      )
+      ...overallResult(rows, curriculumOf(data, student.class_id))
     };
   }
 
@@ -422,19 +414,18 @@ export function Transcript({ data, isStudent }) {
 
   const activeResult = isStudent ? studentResult : staffResult;
 
-  const calculatedOverall = activeResult
-    ? mean(activeResult.rows.map(r => r.overall).filter(v => v !== null))
-    : null;
-
-  const calculatedGrade = activeResult
-    ? gradeFor(
-        calculatedOverall,
+  const calculated = activeResult
+    ? overallResult(
+        activeResult.rows,
         curriculumOf(
           data,
           isStudent ? data.students[0]?.class_id : staffStudent?.class_id
         )
       )
-    : "";
+    : null;
+
+  const calculatedOverall = calculated?.overall ?? null;
+  const calculatedGrade = calculated?.grade ?? "";
 
   function makeSheet(student, result) {
     const cls = data.classes.find(c => c.id === student.class_id);

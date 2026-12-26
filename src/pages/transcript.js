@@ -73,7 +73,7 @@ ${ref ? `<div><span>Reference</span><b>${esc(ref)}</b></div>` : ""}
 ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${f(r.cat)}</td><td>${f(r.exam)}</td><td>${f(r.overall)}</td><td class="g">${esc(r.grade)}</td></tr>`).join("")}
 </tbody></table>
 <div class="summary"><div><small>Subjects</small><strong>${rows.length}</strong></div><div><small>Overall performance</small><strong>${f(overall)}%</strong></div><div><small>Overall grade</small><strong>${esc(grade)}</strong></div></div>
-<p class="key">Overall mark = CATs ${Math.round(weight * 100)}% + examinations ${100 - Math.round(weight * 100)}%. Where a subject has only one of the two, that mark is used.</p>
+<p class="key">Overall mark = CATs ${Math.round(weight * 100)}% + examinations ${100 - Math.round(weight * 100)}%. Where a subject has only one of the two, that mark is used.${String(curriculum || "").toUpperCase().includes("CBC") ? "" : " The overall grade counts Mathematics, the best language and the five best other subjects."}</p>
 <div class="bottom">
 <div class="qr">${ref ? `${qrSvg(`${window.location.origin}/?verify=${encodeURIComponent(ref)}`)}Scan to verify<br><b>${esc(ref)}</b>` : ""}</div>
 <div>${official ? `<div class="stamp">Official<br>school stamp</div>` : ""}</div>
