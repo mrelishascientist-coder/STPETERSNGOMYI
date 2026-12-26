@@ -1,4 +1,5 @@
 import { fetchAll } from "../lib/fetchAll";
+import { gradeFor, overallResult } from "../lib/grading";
 import { useEffect, useMemo, useState } from "react";
 import {
   FileText,
@@ -14,30 +15,18 @@ import { useAuth } from "../auth/AuthContext";
 
 const SCHOOL_NAME = "St. Peters Ngonyi Senior Hybrid School";
 
-function getGrade(percentage, curriculum) {
-  const isCBC = String(curriculum || "").toLowerCase().includes("cbc");
+const REMARKS = {
+  A: "Excellent", "A-": "Very Good", "B+": "Very Good", B: "Good", "B-": "Good",
+  "C+": "Above Average", C: "Average", "C-": "Below Average", "D+": "Fair",
+  D: "Weak", "D-": "Very Weak", E: "Poor",
+  EE: "Exceeding Expectations", ME: "Meeting Expectations",
+  AE: "Approaching Expectations", BE: "Below Expectations",
+  "—": "Incomplete: needs Maths, a language and five other subjects"
+};
 
-  if (isCBC) {
-    if (percentage >= 80) return { grade: "EE", description: "Exceeding Expectations" };
-    if (percentage >= 60) return { grade: "ME", description: "Meeting Expectations" };
-    if (percentage >= 40) return { grade: "AE", description: "Approaching Expectations" };
-    return { grade: "BE", description: "Below Expectations" };
-  }
-
-  if (percentage >= 80) return { grade: "A", description: "Excellent" };
-  if (percentage >= 75) return { grade: "A-", description: "Very Good" };
-  if (percentage >= 70) return { grade: "B+", description: "Very Good" };
-  if (percentage >= 65) return { grade: "B", description: "Good" };
-  if (percentage >= 60) return { grade: "B-", description: "Good" };
-  if (percentage >= 55) return { grade: "C+", description: "Above Average" };
-  if (percentage >= 50) return { grade: "C", description: "Average" };
-  if (percentage >= 45) return { grade: "C-", description: "Below Average" };
-  if (percentage >= 40) return { grade: "D+", description: "Fair" };
-  if (percentage >= 35) return { grade: "D", description: "Weak" };
-  if (percentage >= 30) return { grade: "D-", description: "Very Weak" };
-
-  return { grade: "E", description: "Poor" };
-}
+// Same scale as transcripts and merit lists (lib/grading.js).
+const describe = (grade) => ({ grade, description: REMARKS[grade] || REMARKS[grade.slice(0, 2)] });
+const getGrade = (percentage, curriculum) => describe(gradeFor(percentage, curriculum));
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -222,7 +211,13 @@ export default function ReportCards() {
       totalScore,
       totalMaximum,
       average,
-      ...getGrade(average, selectedClass?.curriculum)
+      ...describe(overallResult(
+        studentMarks.map((item) => ({
+          name: item.subjectName,
+          overall: (Number(item.score || 0) / item.maximum) * 100
+        })),
+        selectedClass?.curriculum
+      ).grade)
     };
   }, [studentMarks, selectedClass]);
 
