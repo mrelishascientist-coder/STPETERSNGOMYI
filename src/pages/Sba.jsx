@@ -37,12 +37,16 @@ export default function Sba() {
     if (!task) return
     let current = true
     Promise.all([
-      supabase.from('students').select('id, full_name, admission_number').eq('school_id', SCHOOL_ID).eq('class_id', task.class_id).order('full_name'),
+      supabase.from('students').select('id, full_name, admission_number, class_id').eq('school_id', SCHOOL_ID).order('full_name').limit(5000),
       supabase.from('sba_scores').select('*').eq('task_id', task.id),
-    ]).then(([s, m]) => {
+      supabase.from('class_promotions').select('id').eq('from_class_id', task.class_id).gt('created_at', task.created_at).limit(1),
+    ]).then(([s, m, p]) => {
       if (!current) return
       if (s.error || m.error) return setMsg((s.error || m.error).message)
-      setStudents(s.data)
+      // After a promotion, an old sheet keeps only the learners who were scored on it.
+      const scoredIds = new Set(m.data.map((x) => x.student_id))
+      const moved = !!p.data?.length
+      setStudents(s.data.filter((x) => scoredIds.has(x.id) || (!moved && x.class_id === task.class_id)))
       setRows(Object.fromEntries(m.data.map((x) => [x.student_id, x])))
     })
     return () => { current = false }
