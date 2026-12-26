@@ -1,4 +1,4 @@
-import { gradeFor } from "./grading";
+import { gradeFor, overallResult } from "./grading";
 
 // Number of subjects every student is ranked on. Edit here if the school changes it.
 export const SUBJECTS_REQUIRED = { "8-4-4": 7, CBC: 7 };
@@ -40,16 +40,25 @@ export function buildMeritList({ students, subjects, marks, maxMarks, curriculum
     const scores = byStudent[student.id] || {};
     const taken = subjects.filter(s => scores[s.id] !== undefined)
       .sort((a, b) => scores[b.id] - scores[a.id]);
-    const counted = taken.slice(0, required);
+    const is844 = curriculumKey(curriculum) === "8-4-4";
+    let counted = taken.slice(0, required);
+    if (is844) {
+      // KCSE rule: Mathematics, the best language, then the five best of the rest.
+      const maths = taken.find(s => /^\s*math/i.test(s.name));
+      const language = taken.find(s => /^\s*(english|kiswahili|kenyan? sign)\b(?!.*lit)/i.test(s.name));
+      const must = [maths, language].filter(Boolean);
+      counted = [...must, ...taken.filter(s => !must.includes(s)).slice(0, required - 2)];
+    }
     const total = Math.round(counted.reduce((sum, s) => sum + scores[s.id], 0) * 100) / 100;
-    const complete = counted.length === required;
+    const result = is844 ? overallResult(counted.map(s => ({ name: s.name, overall: (scores[s.id] / max) * 100 })), "8-4-4") : null;
+    const complete = counted.length === required && result?.grade !== "—";
     const mean = counted.length ? (total / (counted.length * max)) * 100 : null;
     return {
       student, scores, total, mean, complete,
       count: taken.length,
-      dropped: new Set(taken.slice(required).map(s => s.id)),
+      dropped: new Set(taken.filter(s => !counted.includes(s)).map(s => s.id)),
       // No overall grade until all required subjects are in.
-      grade: complete ? gradeFor(mean, curriculumKey(curriculum)) : "—",
+      grade: !complete ? "—" : result ? result.grade : gradeFor(mean, "CBC"),
       position: null,
       streamPosition: null
     };

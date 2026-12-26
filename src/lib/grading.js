@@ -32,3 +32,24 @@ export function computeResults(classStudents, subjects, marks, maxMarks, curricu
   rows.sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9) || a.student.full_name.localeCompare(b.student.full_name));
   return { usedSubjects, rows, rankedCount: ranked.length };
 }
+
+// Overall result for a transcript. rows: [{ name, overall }]
+// 8-4-4 follows the KCSE rule: Mathematics, the best of English / Kiswahili / KSL,
+// and the five best of the rest, graded on total points. CBC stays a simple average.
+export function overallResult(rows, curriculum) {
+  const marked = rows.filter(r => r.overall !== null && r.overall !== undefined);
+  const average = list => (list.length ? list.reduce((n, r) => n + r.overall, 0) / list.length : null);
+  const simple = { overall: average(marked), grade: gradeFor(average(marked), curriculum) };
+  if (String(curriculum || "").toUpperCase().includes("CBC")) return simple;
+
+  const best = [...marked].sort((a, b) => b.overall - a.overall);
+  const maths = best.find(r => /^\s*math/i.test(r.name));
+  const language = best.find(r => /^\s*(english|kiswahili|kenyan? sign)\b(?!.*lit)/i.test(r.name));
+  const others = best.filter(r => r !== maths && r !== language).slice(0, 5);
+  if (!maths || !language || others.length < 5) return { overall: simple.overall, grade: "—" };
+
+  const counted = [maths, language, ...others];
+  const grades = gradesFor(curriculum);
+  const points = counted.reduce((n, r) => n + grades.length - grades.indexOf(gradeFor(r.overall, curriculum)), 0);
+  return { overall: average(counted), grade: grades[grades.length - Math.round(points / 7)] };
+}
