@@ -31,6 +31,7 @@ import Assignments from "./Assignments";
 import Cats from "./Cats";
 import Talent from "./Talent";
 import Sba from "./Sba";
+import SubjectChoice from "./SubjectChoice";
 import Promotion from "./Promotion";
 import Library from "./Library";
 import Attendance from "./Attendance";
@@ -68,6 +69,7 @@ const STAFF_SECTIONS = [
   { name: "Talent Profile", icon: BookOpen, roles: ["admin", "teacher"], view: Talent },
   { name: "Library", icon: BookOpen, roles: ["admin", "teacher"], view: Library },
   { name: "SBA Scores", icon: ClipboardList, roles: ["admin", "teacher"], view: Sba },
+  { name: "Subject Choice", icon: ClipboardList, roles: ["admin", "teacher"], view: SubjectChoice },
   { name: "Class Promotion", icon: GraduationCap, roles: ["admin"], view: Promotion },
   { name: "Attendance", icon: ClipboardCheck, permissions: ["attendance.view"], view: Attendance },
   {
