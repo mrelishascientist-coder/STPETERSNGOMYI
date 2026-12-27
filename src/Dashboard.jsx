@@ -1,342 +1,267 @@
-import { useState, useEffect } from "react";
-
+import { useState } from "react";
 import {
+  BarChart3,
+  BedDouble,
+  BookOpen,
+  ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
+  GraduationCap,
   LayoutDashboard,
+  LogOut,
+  Megaphone,
+  Menu,
+  Receipt,
+  School,
+  Settings,
+  ShieldAlert,
+  UserCog,
+  UserPlus,
   Users,
   Wallet,
-  GraduationCap,
-  ClipboardCheck,
-  BedDouble,
-  ShieldAlert,
-  Megaphone,
-  BarChart3,
-  Settings,
-  LogOut,
-  Menu,
-  UserCog,
-  BookOpen,
-  FileText
+  X
 } from "lucide-react";
 
 import { useAuth } from "../auth/AuthContext";
 
-import Finance from "./Finance";
-import Students from "./Students";
 import Academics from "./Academics";
-import Attendance from "./Attendance";
-import Reports from "./Reports";
+import Admissions from "./Admissions";
 import Announcements from "./Announcements";
-import Discipline from "./Discipline";
+import Assignments from "./Assignments";
+import Cats from "./Cats";
+import Talent from "./Talent";
+import Sba from "./Sba";
+import ParentAccess from "./ParentAccess";
+import SubjectChoice from "./SubjectChoice";
+import Promotion from "./Promotion";
+import Library from "./Library";
+import Attendance from "./Attendance";
 import Boarding from "./Boarding";
+import BoardingRequirements from "./BoardingRequirements";
+import Discipline from "./Discipline";
+import Fees from "./Fees";
+import Finance from "./Finance";
+import Reports from "./Reports";
+import SettingsPage from "./Settings";
+import StudentFees from "./StudentFees";
+import Students from "./Students";
+import UserManagement from "./UserManagement";
 
-const staffSections = [
-  { name: "Overview", icon: LayoutDashboard },
-  { name: "Students", icon: Users, permission: "students.view" },
-  { name: "Finance", icon: Wallet, permission: "finance.view" },
-  { name: "Academics", icon: GraduationCap, permission: "academics.view" },
-  { name: "Attendance", icon: ClipboardCheck, permission: "attendance.view" },
+import "./Dashboard.css";
+
+const OVERVIEW = { name: "Overview", icon: LayoutDashboard, always: true };
+
+const ANNOUNCEMENTS = {
+  name: "Announcements",
+  icon: Megaphone,
+  permissions: ["announcements.view"],
+  view: Announcements
+};
+
+const STAFF_SECTIONS = [
+  OVERVIEW,
+  { name: "Students", icon: Users, permissions: ["students.view"], view: Students },
+  { name: "Admissions", icon: UserPlus, roles: ["admin"], view: Admissions },
+  { name: "Finance", icon: Wallet, permissions: ["finance.view"], view: Finance },
+  { name: "School Fees", icon: Receipt, permissions: ["fees.view"], view: Fees },
+  { name: "Academics", icon: GraduationCap, permissions: ["academics.view"], view: Academics },
+  { name: "Homework & Notes", icon: BookOpen, roles: ["admin", "teacher"], view: Assignments },
+  { name: "CATs", icon: ClipboardList, roles: ["admin", "teacher"], view: Cats },
+  { name: "Talent Profile", icon: BookOpen, roles: ["admin", "teacher"], view: Talent },
+  { name: "Library", icon: BookOpen, roles: ["admin", "teacher"], view: Library },
+  { name: "SBA Scores", icon: ClipboardList, roles: ["admin", "teacher"], view: Sba },
+  { name: "Subject Choice", icon: ClipboardList, roles: ["admin", "teacher"], view: SubjectChoice },
+  { name: "Parent Access", icon: ClipboardList, roles: ["admin"], view: ParentAccess },
+  { name: "Class Promotion", icon: GraduationCap, roles: ["admin"], view: Promotion },
+  { name: "Attendance", icon: ClipboardCheck, permissions: ["attendance.view"], view: Attendance },
   {
     name: "Boarding & Welfare",
     icon: BedDouble,
-    permissions: ["boarding.view", "welfare.view"]
+    permissions: ["boarding.view", "welfare.view"],
+    view: Boarding
   },
-  { name: "Discipline", icon: ShieldAlert, permission: "discipline.view" },
-  { name: "Announcements", icon: Megaphone, permission: "announcements.view" },
-  { name: "Reports", icon: BarChart3, permission: "reports.view" },
+  {
+    name: "Boarding Requirements",
+    icon: ClipboardList,
+    permissions: ["boarding_requirements.view"],
+    view: BoardingRequirements
+  },
+  {
+    name: "Discipline",
+    icon: ShieldAlert,
+    roles: ["admin", "deputy_principal", "discipline", "teacher", "class_teacher"],
+    view: Discipline
+  },
+  ANNOUNCEMENTS,
+  { name: "Reports", icon: BarChart3, permissions: ["reports.view"], view: Reports },
   {
     name: "User Management",
     icon: UserCog,
-    permissions: ["users.manage", "roles.manage"]
+    permissions: ["users.manage", "roles.manage"],
+    view: UserManagement
   },
-  { name: "Settings", icon: Settings, permission: "settings.manage" }
+  { name: "Settings", icon: Settings, permissions: ["settings.manage"], view: SettingsPage }
 ];
 
-const studentSections = [
-  { name: "Overview", icon: LayoutDashboard },
-  { name: "My Results", icon: GraduationCap, permission: "reports.view" },
-  { name: "My Report Cards", icon: FileText, permission: "reports.view" },
-  { name: "My Assignments", icon: BookOpen, permission: "assignments.view" },
-  { name: "Announcements", icon: Megaphone, permission: "announcements.view" }
+const STUDENT_SECTIONS = [
+  OVERVIEW,
+  { name: "My Results", icon: GraduationCap, always: true, view: Academics },
+  { name: "Homework & Notes", icon: BookOpen, always: true, view: Assignments },
+  { name: "CATs", icon: ClipboardList, always: true, view: Cats },
+  { name: "Talent Profile", icon: BookOpen, always: true, view: Talent },
+  { name: "Library", icon: BookOpen, always: true, view: Library },
+  { name: "My Fees", icon: Receipt, always: true, view: StudentFees },
+  { name: "My Finances", icon: Wallet, always: true, view: Finance },
+  ANNOUNCEMENTS
 ];
+
+function Overview({ firstName, sections, onOpen }) {
+  return (
+    <div className="db-overview">
+      <h1 className="db-overview-title">Welcome back, {firstName}!</h1>
+      <p className="db-overview-subtitle">Here's your school management dashboard.</p>
+
+      <div className="db-module-grid">
+        {sections.map(({ name, icon: Icon }) => (
+          <button key={name} className="db-module-card" onClick={() => onOpen(name)}>
+            <span className="db-module-icon">
+              <Icon size={23} />
+            </span>
+            <span className="db-grow">
+              <span className="db-module-name">{name}</span>
+              <span className="db-module-hint">Open module</span>
+            </span>
+            <ChevronRight size={18} color="#94a3b8" />
+          </button>
+        ))}
+      </div>
+
+      <div className="db-school-banner">
+        <span className="db-school-banner-icon">
+          <School size={28} />
+        </span>
+        <div>
+          <h2>St. Peters Ngonyi Senior Hybrid School</h2>
+          <p>School Management System</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
-  const {
-    profile,
-    role,
-    signOut,
-    hasPermission
-  } = useAuth();
-
-  const [active, setActive] = useState("Overview");
+  const { profile, role, signOut, hasPermission } = useAuth();
+  const [active, setActive] = useState(OVERVIEW.name);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const isStudent = role === "student";
+  const canSee = ({ always, roles, permissions = [] }) => {
+    if (always || role === "admin") return true;
+    if (roles) return roles.includes(role);
+    return permissions.some(permission => hasPermission(permission, "view"));
+  };
 
-  const sections = isStudent ? studentSections : staffSections;
+  const sections = role === "student" ? STUDENT_SECTIONS : STAFF_SECTIONS;
+  const visible = sections.filter(canSee);
 
-  function canSeeSection(section) {
-    if (section.name === "Overview") return true;
+  // Falls back to Overview if the selected module is no longer allowed.
+  const current = visible.find(section => section.name === active) ?? OVERVIEW;
+  const View = current.view;
 
-    if (section.permission) {
-      return hasPermission(section.permission, "view");
-    }
+  const fullName = profile?.full_name || "User";
+  const firstName = profile?.full_name?.split(" ")[0] || "there";
+  const initial = firstName.charAt(0).toUpperCase();
+  const roleLabel = role?.replaceAll("_", " ") || "Member";
 
-    if (section.permissions) {
-      return section.permissions.some(permission =>
-        hasPermission(permission, "view")
-      );
-    }
-
-    return true;
-  }
-
-  const visibleSections = sections.filter(canSeeSection);
-
-  useEffect(() => {
-    if (!visibleSections.some(section => section.name === active)) {
-      setActive("Overview");
-    }
-  }, [active, role, visibleSections.length]);
-
-  function openModule(name) {
+  const open = name => {
     setActive(name);
     setMenuOpen(false);
-  }
-
-  function renderModule() {
-    // Students must never open staff management modules.
-    if (isStudent) {
-      switch (active) {
-        case "My Results":
-        case "My Report Cards":
-          return <Reports />;
-
-        case "Announcements":
-          return <Announcements />;
-
-        case "My Assignments":
-          return (
-            <div className="placeholder-card">
-              <BookOpen size={32} />
-              <h2>My Assignments</h2>
-              <p>
-                Your assignments workspace will be connected here.
-              </p>
-            </div>
-          );
-
-        default:
-          return null;
-      }
-    }
-
-    switch (active) {
-      case "Students":
-        return <Students />;
-
-      case "Finance":
-        return <Finance />;
-
-      case "Academics":
-        return <Academics />;
-
-      case "Attendance":
-        return <Attendance />;
-
-      case "Reports":
-        return <Reports />;
-
-      case "Announcements":
-        return <Announcements />;
-
-      case "Discipline":
-        return <Discipline />;
-
-      case "Boarding & Welfare":
-        return <Boarding />;
-
-      default:
-        return null;
-    }
-  }
+  };
 
   return (
-    <div className="app-shell">
+    <div className="db-shell">
+      {menuOpen && <div className="db-backdrop" onClick={() => setMenuOpen(false)} />}
 
-      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-
-        <div className="sidebar-brand">
-          <div className="small-brand">
-            <GraduationCap size={22} />
+      <aside className={`db-sidebar ${menuOpen ? "db-open" : ""}`}>
+        <div className="db-brand">
+          <span className="db-brand-logo">
+            <School size={23} />
+          </span>
+          <div className="db-grow">
+            <div className="db-brand-name">ST PETERS</div>
+            <div className="db-brand-tagline">NGONYI SCHOOL</div>
           </div>
-
-          <div>
-            <strong>ST. PETERS NGONYI</strong>
-            <span>School Portal</span>
-          </div>
+          <button className="db-mobile-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+            <X size={20} />
+          </button>
         </div>
 
-        <div className="nav-caption">
-          {isStudent ? "STUDENT PORTAL" : "WORKSPACE"}
-        </div>
-
-        <nav>
-          {visibleSections.map(item => {
-            const Icon = item.icon;
+        <nav className="db-nav">
+          <div className="db-nav-heading">MAIN MENU</div>
+          {visible.map(({ name, icon: Icon }) => {
+            const selected = current.name === name;
 
             return (
               <button
-                key={item.name}
-                className={`nav-item ${
-                  active === item.name ? "active" : ""
-                }`}
-                onClick={() => openModule(item.name)}
+                key={name}
+                className={`db-nav-item ${selected ? "db-selected" : ""}`}
+                onClick={() => open(name)}
               >
-                <Icon size={18} />
-                <span>{item.name}</span>
+                <Icon size={19} />
+                <span className="db-grow">{name}</span>
+                {selected && <ChevronRight size={16} />}
               </button>
             );
           })}
         </nav>
 
-        <button className="logout-button" onClick={signOut}>
-          <LogOut size={18} />
-          Sign out
-        </button>
-
+        <div className="db-sidebar-footer">
+          <div className="db-sidebar-user">
+            <span className="db-avatar db-avatar-dark">{initial}</span>
+            <div className="db-grow">
+              <div className="db-sidebar-user-name">{fullName}</div>
+              <div className="db-sidebar-user-role">{roleLabel}</div>
+            </div>
+          </div>
+          <button className="db-sign-out" onClick={signOut}>
+            <LogOut size={17} />
+            Sign Out
+          </button>
+        </div>
       </aside>
 
-      <main className="main-area">
-
-        <header className="topbar">
-
-          <button
-            className="mobile-menu"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle menu"
-          >
-            <Menu />
-          </button>
-
-          <div>
-            <span className="topbar-school">
-              St. Peters Ngonyi Senior Hybrid School
-            </span>
-
-            <span className="topbar-sub">
-              {isStudent ? "Student portal" : "Management workspace"}
-            </span>
-          </div>
-
-          <div className="user-chip">
-            <div className="avatar">
-              {(profile?.full_name || "U")
-                .slice(0, 1)
-                .toUpperCase()}
-            </div>
-
+      <main className="db-main">
+        <header className="db-topbar">
+          <div className="db-topbar-group">
+            <button className="db-menu-toggle" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+              <Menu size={23} />
+            </button>
             <div>
-              <strong>
-                {profile?.full_name || "Portal user"}
-              </strong>
-
-              <span>
-                {(role || "user").replaceAll("_", " ")}
-              </span>
+              <div className="db-page-title">{current.name}</div>
+              <div className="db-page-subtitle">School Management System</div>
             </div>
           </div>
 
+          <div className="db-topbar-group">
+            <div className="db-topbar-user">
+              <div className="db-topbar-user-name">{fullName}</div>
+              <div className="db-topbar-user-role">{roleLabel}</div>
+            </div>
+            <span className="db-avatar db-avatar-light">{initial}</span>
+          </div>
         </header>
 
-        <section className="content">
-
-          {active === "Overview" ? (
-
-            <>
-              <div className="welcome-row">
-                <div>
-                  <p className="eyebrow">
-                    {isStudent ? "STUDENT PORTAL" : "SCHOOL MANAGEMENT"}
-                  </p>
-
-                  <h1>
-                    {isStudent ? "My School Portal" : "Overview"}
-                  </h1>
-
-                  <p className="muted">
-                    {isStudent
-                      ? "Access your academic information and school updates."
-                      : "Welcome to your school workspace."}
-                  </p>
-                </div>
-
-                <span className="role-pill">
-                  {(role || "USER").toUpperCase()} ACCESS
-                </span>
-              </div>
-
-              <div className="welcome-card">
-                <div>
-                  <span className="card-kicker">
-                    {isStudent ? "STUDENT LEARNING SPACE" : "INTEGRATED SCHOOL PLATFORM"}
-                  </span>
-
-                  <h2>
-                    Good day,{" "}
-                    {profile?.full_name?.split(" ")[0] || "there"}.
-                  </h2>
-
-                  <p>
-                    {isStudent
-                      ? "Your academic progress, assignments and school announcements are available here."
-                      : "Your school workspace is ready. Choose an authorised module below."}
-                  </p>
-                </div>
-
-                <div className="welcome-icon">
-                  <GraduationCap size={48} />
-                </div>
-              </div>
-
-              <div className="module-grid">
-                {visibleSections
-                  .filter(item => item.name !== "Overview")
-                  .map(item => {
-                    const Icon = item.icon;
-
-                    return (
-                      <button
-                        className="module-card"
-                        key={item.name}
-                        onClick={() => openModule(item.name)}
-                      >
-                        <div className="module-icon">
-                          <Icon size={21} />
-                        </div>
-
-                        <strong>{item.name}</strong>
-                        <span>Open module →</span>
-                      </button>
-                    );
-                  })}
-              </div>
-            </>
-
+        <div className="db-content">
+          {View ? (
+            <View />
           ) : (
-
-            renderModule()
-
+            <Overview
+              firstName={firstName}
+              sections={visible.filter(section => section !== OVERVIEW)}
+              onOpen={open}
+            />
           )}
-
-          <footer>
-            © {new Date().getFullYear()} St. Peters Ngonyi Senior Hybrid School
-            · Secure school portal
-          </footer>
-
-        </section>
-
+        </div>
       </main>
-
     </div>
   );
 }
