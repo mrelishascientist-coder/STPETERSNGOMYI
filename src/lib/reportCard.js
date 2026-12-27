@@ -4,25 +4,27 @@ import { gradeFor } from "./grading";
 
 const CSS = `@page{size:A4;margin:10mm}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;font:11.5px/1.45 "Segoe UI",Helvetica,Arial,sans-serif;color:#17233a}
-.page{break-after:page;border:2px solid #123a6b;border-radius:10px;padding:16px 18px}
+body{margin:0;font:12.5px/1.4 "Times New Roman",Times,serif;color:#000}
+.page{break-after:page;height:274mm;border:3px double #000;padding:7mm 8mm;display:flex;flex-direction:column}
 .page:last-child{break-after:auto}
-header{text-align:center;border-bottom:4px double #123a6b;padding-bottom:8px}
-h1{margin:0;font:700 21px Georgia,serif;color:#123a6b;text-transform:uppercase}
-header p{margin:3px 0 0;letter-spacing:2px;text-transform:uppercase;color:#5d6b82;font-size:10.5px}
-.who,.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
-.who div,.stats div{border:1px solid #d5deea;border-radius:7px;padding:6px 9px}
-small{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#5d6b82}
-.stats div{background:#eef3fa;text-align:center}.stats b{font-size:19px;color:#123a6b}
-table{width:100%;border-collapse:collapse}
-th{background:#123a6b;color:#fff;font-size:9.5px;text-transform:uppercase;letter-spacing:.6px}
-th,td{padding:5.5px 7px;border-bottom:1px solid #d5deea;text-align:center}
-th:first-child,td:first-child{text-align:left}
-tbody tr:nth-child(even){background:#f6f8fc}
-.box{border:1px solid #d5deea;border-left:4px solid #123a6b;border-radius:7px;padding:7px 10px;margin-top:9px;min-height:44px}
-.sign{display:flex;gap:26px;margin-top:34px}
-.sign div{flex:1;border-top:1px solid #17233a;text-align:center;padding-top:3px}
-.key{margin-top:10px;text-align:center;font-size:9.5px;color:#5d6b82}`;
+header{text-align:center;border-bottom:2px solid #000;padding-bottom:6px}
+h1{margin:0;font-size:22px;text-transform:uppercase;letter-spacing:.5px}
+header p{margin:2px 0 0;font-size:13px;font-style:italic}
+h2{text-align:center;margin:10px 0 2px;font-size:15px;text-transform:uppercase;text-decoration:underline}
+.sub{display:flex;justify-content:space-between;font-size:11.5px;margin:4px 0}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{border:1px solid #000;padding:4px 7px;text-align:center}
+th{background:#e8e8e8;font-size:11px;text-transform:uppercase}
+.l{text-align:left}.who td{text-align:left;width:32%}.who th{text-align:left;width:18%}
+.stats td{font-size:17px;font-weight:bold}
+.remark{border:1px solid #000;margin-top:8px;padding:6px 9px}
+.remark b{text-transform:uppercase;font-size:11px}
+.remark p{margin:3px 0 14px;min-height:30px}
+.line{display:flex;justify-content:space-between;font-size:11.5px}
+.foot{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.stamp{width:30mm;height:30mm;border:1.5px dashed #000;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px}
+.parent{flex:1;line-height:2.4;font-size:12px}
+.key{border-top:1px solid #000;margin:8px 0 0;padding-top:4px;text-align:center;font-size:10px}`;
 
 function gradeKey(curriculum) {
   const bands = [];
@@ -36,18 +38,25 @@ function gradeKey(curriculum) {
 
 // cards: [{ student, className, curriculum, stats: [[label, value]], subjects: [{ name, score, max, grade, position, remark }], teacher, principal }]
 export function printReportCards(exam, cards) {
-  const cell = ([label, value]) => `<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`;
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const row = (cells, tag = "td") => `<tr>${cells.map(c => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
+  const sign = "<div class=\"line\"><span>Signature: ______________________</span><span>Date: ______________</span></div>";
   const pages = cards.map(c => `<section class="page">
-<header><h1>${esc(SCHOOL_NAME)}</h1><p>Academic report card · ${esc(exam.name)} · ${esc(exam.term)} ${esc(exam.year)}</p></header>
-<div class="who">${[["Learner", c.student.full_name], ["Admission no.", c.student.admission_number], ["Class", c.className], ["Curriculum", c.curriculum]].map(cell).join("")}</div>
-<table><thead><tr><th>Subject</th><th>Score</th><th>%</th><th>Grade</th><th>Subject position</th><th>Remarks</th></tr></thead><tbody>
-${c.subjects.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.score)} / ${esc(s.max)}</td><td>${Math.round((s.score / s.max) * 100)}</td><td><b>${esc(s.grade)}</b></td><td>${esc(s.position)}</td><td>${esc(s.remark)}</td></tr>`).join("")}
+<header><h1>${esc(SCHOOL_NAME)}</h1><p>Office of the Principal</p></header>
+<h2>Learner’s Academic Report Form</h2>
+<div class="sub"><span><b>Ref:</b> RC/${esc(exam.year)}/${esc(c.student.admission_number)}</span><span><b>Date of issue:</b> ${today}</span></div>
+<table class="who">
+<tr><th>Name</th><td>${esc(c.student.full_name)}</td><th>Adm. number</th><td>${esc(c.student.admission_number)}</td></tr>
+<tr><th>Class</th><td>${esc(c.className)}</td><th>Curriculum</th><td>${esc(c.curriculum)}</td></tr>
+<tr><th>Examination</th><td>${esc(exam.name)}</td><th>Term and year</th><td>${esc(exam.term)}, ${esc(exam.year)}</td></tr></table>
+<table><thead><tr><th>No.</th><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th><th>Position</th><th class="l">Remarks</th></tr></thead><tbody>
+${c.subjects.map((s, i) => `<tr><td>${i + 1}</td><td class="l">${esc(s.name.charAt(0).toUpperCase() + s.name.slice(1))}</td><td>${esc(s.score)} / ${esc(s.max)}</td><td>${Math.round((s.score / s.max) * 100)}</td><td><b>${esc(s.grade)}</b></td><td>${esc(s.position)}</td><td class="l">${esc(s.remark)}</td></tr>`).join("")}
 </tbody></table>
-<div class="stats">${c.stats.map(cell).join("")}</div>
-<div class="box"><small>Class teacher’s comment</small>${esc(c.teacher)}</div>
-<div class="box"><small>Principal’s comment</small>${esc(c.principal)}</div>
-<div class="sign"><div>Class teacher</div><div>Principal</div><div>Parent or guardian</div></div>
-<p class="key">${esc(gradeKey(c.curriculum))}</p></section>`).join("");
+<table class="stats">${row(c.stats.map(x => x[0]), "th")}${row(c.stats.map(x => x[1]))}</table>
+<div class="remark"><b>Class teacher’s remarks</b><p>${esc(c.teacher)}</p>${sign}</div>
+<div class="remark"><b>Principal’s remarks</b><p>${esc(c.principal)}</p>${sign}</div>
+<div class="foot"><div class="parent">Parent / Guardian: ______________________________<br>Signature: ____________________ Date: ______________<br>Next term begins on: ______________________________</div><div class="stamp">Official<br>school stamp</div></div>
+<p class="key"><b>Grading key (%):</b> ${esc(gradeKey(c.curriculum))}<br>This report is not valid without an authorised signature and the official school stamp.</p></section>`).join("");
   printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>Report cards</title><style>${CSS}</style></head><body>${pages}</body></html>`);
 }
 
