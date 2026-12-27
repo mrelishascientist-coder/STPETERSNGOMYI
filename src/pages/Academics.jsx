@@ -1488,9 +1488,7 @@ function Academics() {
 
       {/* REPORT CARDS */}
       {activeTab === "reports" && isStudent && <MyReportCard />}
-      {activeTab === "reports" && (isStudent
-        ? <StudentResults student={data.students[0]} exams={data.exams} subjects={data.subjects} marks={data.marks} />
-        : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
+      {activeTab === "reports" && !isStudent && <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>}
 
       {activeTab === "merit" && canEdit && <MeritList data={data} />}
       {activeTab === "analytics" && canEdit && (
