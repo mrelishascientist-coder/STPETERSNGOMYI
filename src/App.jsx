@@ -4,15 +4,16 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Verify from "./pages/Verify";
 import ResetPassword from "./pages/ResetPassword";
+import ParentPortal from "./pages/ParentPortal";
 
 function ProtectedRoute({ children }) {
   const { session, loading, role } = useAuth();
   if (loading) return <div className="screen-center">Checking your secure session…</div>;
   if (!session) return <Navigate to="/login" replace />;
-  if (!role) return <div className="screen-center"><div className="notice-card">
+  if (!role) return <ParentPortal fallback={<div className="screen-center"><div className="notice-card">
     <h2>School access not assigned</h2>
     <p>Your account is signed in, but it has no staff membership or linked student record for this school. Ask the administrator to set up your access.</p>
-  </div></div>;
+  </div></div>} />;
   return children;
 }
 
