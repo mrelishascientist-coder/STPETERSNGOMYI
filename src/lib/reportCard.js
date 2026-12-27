@@ -50,8 +50,9 @@ export function printReportCards(exam, cards) {
 <tr><th>Class</th><td>${esc(c.className)}</td><th>Curriculum</th><td>${esc(c.curriculum)}</td></tr>
 <tr><th>Examination</th><td>${esc(exam.name)}</td><th>Term and year</th><td>${esc(exam.term)}, ${esc(exam.year)}</td></tr></table>
 <table><thead><tr><th>No.</th><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th><th>Position</th><th class="l">Remarks</th></tr></thead><tbody>
-${c.subjects.map((s, i) => `<tr><td>${i + 1}</td><td class="l">${esc(s.name.charAt(0).toUpperCase() + s.name.slice(1))}</td><td>${esc(s.score)} / ${esc(s.max)}</td><td>${Math.round((s.score / s.max) * 100)}</td><td><b>${esc(s.grade)}</b></td><td>${esc(s.position)}</td><td class="l">${esc(s.remark)}</td></tr>`).join("")}
+${c.subjects.map((s, i) => `<tr><td>${i + 1}</td><td class="l">${esc(s.name.charAt(0).toUpperCase() + s.name.slice(1))}${s.counted === false ? " *" : ""}</td><td>${esc(s.score)} / ${esc(s.max)}</td><td>${Math.round((s.score / s.max) * 100)}</td><td><b>${esc(s.grade)}</b></td><td>${esc(s.position)}</td><td class="l">${esc(s.remark)}</td></tr>`).join("")}
 </tbody></table>
+${c.subjects.some(s => s.counted === false) ? "<div class=\"line\">* Sat but not counted: only seven subjects make up the total and mean grade.</div>" : ""}
 <table class="stats">${row(c.stats.map(x => x[0]), "th")}${row(c.stats.map(x => x[1]))}</table>
 <div class="remark"><b>Class teacher’s remarks</b><p>${esc(c.teacher)}</p>${sign}</div>
 <div class="remark"><b>Principal’s remarks</b><p>${esc(c.principal)}</p>${sign}</div>
