@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, SCHOOL_ID } from '../lib/supabase'
 import { fetchAll } from '../lib/fetchAll'
 import { checkChoice, isOffered } from '../lib/knec'
+import { printDocument } from '../lib/document'
 import './Assignments.css'
 
 export default function SubjectChoice() {
@@ -37,6 +38,35 @@ export default function SubjectChoice() {
   }
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
+  // Printouts use what is saved, not unsaved ticks.
+  const savedFor = (id) => {
+    const ids = new Set(data.choices.filter((c) => c.student_id === id).map((c) => c.subject_id))
+    return data.subjects.filter((s) => ids.has(s.id)).map((s) => s.name)
+  }
+  const className = `${cls?.class_name || ''} ${cls?.stream || ''}`.trim()
+
+  const printClass = () => printDocument({
+    title: 'Subject registration list',
+    details: [['Class', className]],
+    head: ['Adm. no.', 'Learner', 'Subjects', 'Total'],
+    rows: list.map((s) => {
+      const names = savedFor(s.id)
+      return [s.admission_number, s.full_name, names.join(', ') || 'Not registered', names.length]
+    }),
+    signers: ['Class teacher', 'Principal'],
+  })
+
+  const printLearner = () => {
+    const s = list.find((x) => x.id === studentId)
+    printDocument({
+      title: 'Learner’s subject registration',
+      details: [['Learner', s.full_name], ['Adm. no.', s.admission_number], ['Class', className]],
+      head: ['No.', 'Subject'],
+      rows: savedFor(studentId).map((name, i) => [i + 1, name]),
+      signers: ['Learner', 'Parent or guardian', 'Principal'],
+    })
+  }
+
   async function save() {
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('set_student_subjects', { p_student: studentId, p_subjects: picked })
@@ -64,6 +94,7 @@ export default function SubjectChoice() {
           </select></label>
         </form>
         {classId && <p>{list.filter((s) => registered.has(s.id)).length} of {list.length} learners registered.</p>}
+        {classId && <nav><button type="button" disabled={!list.length} onClick={printClass}>Print class list</button></nav>}
       </div>
       {studentId && <div className="hub-card">
         <p>{picked.length} subjects selected.</p>
@@ -74,7 +105,8 @@ export default function SubjectChoice() {
           </label>
         ))}
         <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-        <nav><button type="button" className="on" disabled={busy || !!problems.length} onClick={save}>{busy ? 'Saving…' : 'Save subjects'}</button></nav>
+        <nav><button type="button" className="on" disabled={busy || !!problems.length} onClick={save}>{busy ? 'Saving…' : 'Save subjects'}</button>
+          <button type="button" disabled={!registered.has(studentId)} onClick={printLearner}>Print saved subjects</button></nav>
       </div>}
     </div>
   )
