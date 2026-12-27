@@ -33,7 +33,8 @@ export function buildMeritList({ students, subjects, marks, maxMarks, curriculum
   const byStudent = {};
   marks.forEach(m => {
     if (m.score === null || m.score === "") return;
-    (byStudent[m.student_id] ||= {})[m.subject_id] = Number(m.score);
+    // Convert each mark to a whole number out of 100, e.g. 60 out of 80 becomes 75.
+    (byStudent[m.student_id] ||= {})[m.subject_id] = Math.round((Number(m.score) / max) * 100);
   });
 
   const rows = students.map(student => {
@@ -50,9 +51,9 @@ export function buildMeritList({ students, subjects, marks, maxMarks, curriculum
       counted = [...must, ...taken.filter(s => !must.includes(s)).slice(0, required - 2)];
     }
     const total = Math.round(counted.reduce((sum, s) => sum + scores[s.id], 0) * 100) / 100;
-    const result = is844 ? overallResult(counted.map(s => ({ name: s.name, overall: (scores[s.id] / max) * 100 })), "8-4-4") : null;
+    const result = is844 ? overallResult(counted.map(s => ({ name: s.name, overall: scores[s.id] })), "8-4-4") : null;
     const complete = counted.length === required && result?.grade !== "—";
-    const mean = counted.length ? (total / (counted.length * max)) * 100 : null;
+    const mean = counted.length ? total / counted.length : null;
     return {
       student, scores, total, mean, complete,
       count: taken.length,
