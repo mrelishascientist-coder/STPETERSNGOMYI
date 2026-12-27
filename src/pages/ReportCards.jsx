@@ -196,7 +196,7 @@ export default function ReportCards() {
 
     return {
       totalScore: row.total,
-      totalMaximum: 7 * Number(selectedExam?.max_marks || 100),
+      totalMaximum: 700,
       average: row.mean || 0,
       ...describe(row.grade)
     };
@@ -287,7 +287,7 @@ export default function ReportCards() {
 
   function buildCard(student, comments) {
     const curriculum = selectedClass?.curriculum;
-    const max = Number(selectedExam.max_marks || 100);
+    const max = 100; // merit list scores are already converted to 100
     const row = merit.rows.find((r) => r.student.id === student.id);
     const inClass = merit.rows.filter((r) => r.student.class_id === student.class_id);
     const taken = subjects.filter((s) => row?.scores[s.id] !== undefined);

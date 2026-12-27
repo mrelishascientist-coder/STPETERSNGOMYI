@@ -35,10 +35,10 @@ export default function MeritList({ data }) {
 
   const streamOf = r => group.classes.find(c => c.id === r.student.class_id)?.stream || "—";
   const hasMarks = list?.rows.some(r => r.count > 0);
-  const note = list && `Ranked on the best ${list.required} subjects, out of ${list.required * Number(exam.max_marks)} marks. * = not counted. Students with fewer than ${list.required} subjects are not ranked.`;
+  const note = list && `Ranked on the best ${list.required} subjects, out of ${list.required * 100} marks (each subject converted to 100). * = not counted. Students with fewer than ${list.required} subjects are not ranked.`;
 
   const print = () => printHTML(buildMarkSheetHTML({
-    exam, className: group.label, curriculum, usedSubjects: list.usedSubjects, rows: list.rows,
+    exam: { ...exam, max_marks: 100 }, className: group.label, curriculum, usedSubjects: list.usedSubjects, rows: list.rows,
     title: "Merit list", note, streamOf: group.combined ? streamOf : null
   }));
 
