@@ -1,3 +1,4 @@
+import MissingMarks from "./MissingMarks";
 import { useMemo, useState } from "react";
 import { Printer, Download } from "lucide-react";
 import { buildMeritList, classGroups, curriculumKey } from "../lib/merit";
@@ -70,6 +71,8 @@ export default function MeritList({ data }) {
           {data.exams.map(e => <option key={e.id} value={e.id}>{e.name} — {e.year} {e.term}</option>)}
         </select>
       </div>
+
+      {group && exam && <MissingMarks group={group} exam={exam} students={data.students} subjects={data.subjects} />}
 
       {!list ? <p className="text-sm text-slate-500">Choose a class and an examination.</p>
         : !hasMarks ? <p className="text-sm text-slate-500">No marks have been entered for this class in this examination.</p>
