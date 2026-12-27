@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, SCHOOL_ID } from '../lib/supabase'
 import { fetchAll } from '../lib/fetchAll'
-import { checkChoice } from '../lib/knec'
+import { checkChoice, isOffered } from '../lib/knec'
 import './Assignments.css'
 
 export default function SubjectChoice() {
@@ -67,7 +67,7 @@ export default function SubjectChoice() {
       </div>
       {studentId && <div className="hub-card">
         <p>{picked.length} subjects selected.</p>
-        {data.subjects.map((s) => (
+        {data.subjects.filter((s) => isOffered(s.name, cls?.curriculum)).map((s) => (
           <label key={s.id} style={{ display: 'flex', gap: 8, padding: 4 }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} />
             {s.name}
