@@ -1,7 +1,7 @@
 import { fetchAll } from "../lib/fetchAll";
 import { buildMeritList } from "../lib/merit";
 import { printReportCards, autoComments } from "../lib/reportCard";
-import { gradeFor, overallResult } from "../lib/grading";
+import { gradeFor, gradesFor } from "../lib/grading";
 import { useEffect, useMemo, useState } from "react";
 import {
   FileText,
@@ -184,34 +184,23 @@ export default function ReportCards() {
       .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
   }, [marks, studentId, subjects, selectedExam]);
 
+  // Only the seven graded subjects count, as on the merit list.
   const totals = useMemo(() => {
-    const totalScore = studentMarks.reduce(
-      (sum, item) => sum + Number(item.score || 0),
-      0
-    );
-
-    const totalMaximum = studentMarks.reduce(
-      (sum, item) => sum + Number(item.maximum || 0),
-      0
-    );
-
-    const average = totalMaximum
-      ? (totalScore / totalMaximum) * 100
-      : 0;
+    const row = buildMeritList({
+      students: [{ id: studentId, full_name: "" }],
+      subjects,
+      marks,
+      maxMarks: selectedExam?.max_marks,
+      curriculum: selectedClass?.curriculum
+    }).rows[0];
 
     return {
-      totalScore,
-      totalMaximum,
-      average,
-      ...describe(overallResult(
-        studentMarks.map((item) => ({
-          name: item.subjectName,
-          overall: (Number(item.score || 0) / item.maximum) * 100
-        })),
-        selectedClass?.curriculum
-      ).grade)
+      totalScore: row.total,
+      totalMaximum: 7 * Number(selectedExam?.max_marks || 100),
+      average: row.mean || 0,
+      ...describe(row.grade)
     };
-  }, [studentMarks, selectedClass]);
+  }, [studentId, subjects, marks, selectedExam, selectedClass]);
 
   // Same positions as the merit list: stream (class) and whole form.
   const form = useMemo(() => {
@@ -310,23 +299,28 @@ export default function ReportCards() {
       const grade = getGrade((score / max) * 100, curriculum);
       return {
         name: subject.name, score, max, grade: grade.grade, remark: grade.description,
+        counted: !row.dropped.has(subject.id),
         position: `${1 + others.filter((v) => v > score).length} / ${others.length}`
       };
     });
 
-    const total = lines.reduce((sum, l) => sum + l.score, 0);
+    const counted = lines.filter((l) => l.counted);
+    const scale = gradesFor(curriculum);
+    const points = counted.reduce((sum, l) => sum + scale.length - scale.indexOf(l.grade), 0);
+    const isCBC = String(curriculum || "").toUpperCase().includes("CBC");
     const ranked = (list) => list.filter((r) => r.complete).length;
     const streams = new Set(merit.rows.map((r) => r.student.class_id)).size;
     const stats = [
-      ["Total marks", `${Math.round(total * 100) / 100} / ${max * lines.length}`],
+      ["Total marks (7 subjects)", `${row.total} / ${max * 7}`],
+      ...(isCBC ? [] : [["Total points", row.complete ? `${points} / 84` : "—"]]),
       ["Mean grade", row.grade],
       ["Class position", row.streamPosition ? `${row.streamPosition} / ${ranked(inClass)}` : "—"],
       streams > 1
         ? ["Form position", row.position ? `${row.position} / ${merit.rankedCount}` : "—"]
-        : ["Average", `${(total / (max * lines.length) * 100).toFixed(1)}%`]
+        : ["Average", `${(row.mean || 0).toFixed(1)}%`]
     ];
 
-    const auto = autoComments(student.full_name, lines, row.complete);
+    const auto = autoComments(student.full_name, counted, row.complete);
 
     return {
       student: { full_name: student.full_name, admission_number: student.admission_number },
