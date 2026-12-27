@@ -29,3 +29,13 @@ export function checkChoice(names, curriculum) {
   }
   return problems;
 }
+
+// Keeps each curriculum's tick list free of the other's subjects.
+const CBC_ONLY = /^(core mathematics|essential mathematics|community service learning|physical education|general science|aviation|building construction|electricity|metalwork|power mechanics|woodwork|media technology|marine and fisheries technology|literature in english|fasihi ya kiswahili|indigenous languages|sign language skills|mandarin chinese|history and citizenship|music and dance|theatre and film|fine arts|sports and recreation)$/i;
+// PE is left off the CBC list too: every learner does it, outside the seven.
+export function isOffered(name, curriculum) {
+  const n = name.trim();
+  return String(curriculum || "").toUpperCase().includes("CBC")
+    ? !/^(mathematics|history|physical education)$/i.test(n)
+    : !CBC_ONLY.test(n);
+}
