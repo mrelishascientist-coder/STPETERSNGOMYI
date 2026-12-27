@@ -1,6 +1,6 @@
 import { fetchAll } from "../lib/fetchAll";
 import { buildMeritList } from "../lib/merit";
-import { printReportCards } from "../lib/reportCard";
+import { printReportCards, autoComments } from "../lib/reportCard";
 import { gradeFor, overallResult } from "../lib/grading";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -326,11 +326,14 @@ export default function ReportCards() {
         : ["Average", `${(total / (max * lines.length) * 100).toFixed(1)}%`]
     ];
 
+    const auto = autoComments(student.full_name, lines, row.complete);
+
     return {
-      student, curriculum, stats, subjects: lines,
+      student: { full_name: student.full_name, admission_number: student.admission_number },
+      student_id: student.id, curriculum, stats, subjects: lines,
       className: `${selectedClass?.class_name || ""} ${selectedClass?.stream || ""}`.trim(),
-      teacher: comments?.class_teacher_comment || "",
-      principal: comments?.principal_comment || ""
+      teacher: comments?.class_teacher_comment || auto.teacher,
+      principal: comments?.principal_comment || auto.principal
     };
   }
 
@@ -346,7 +349,7 @@ export default function ReportCards() {
     printReportCards(selectedExam, [card]);
   }
 
-  async function printClass() {
+  async function classCards() {
     if (!selectedExam) return notify("Select an examination first.");
     const { data, error } = await fetchAll(() => supabase
       .from("report_comments")
@@ -358,7 +361,33 @@ export default function ReportCards() {
       .map((student) => buildCard(student, data.find((c) => c.student_id === student.id)))
       .filter(Boolean);
     if (!cards.length) return notify("No learner in this class has marks for this exam.");
-    printReportCards(selectedExam, cards);
+    return cards;
+  }
+
+  async function printClass() {
+    const cards = await classCards();
+    if (cards) printReportCards(selectedExam, cards);
+  }
+
+  async function publishClass() {
+    const cards = await classCards();
+    if (!cards || !window.confirm(`Publish ${cards.length} report cards to students?`)) return;
+    const { name, term, year } = selectedExam;
+    const { error } = await supabase.from("published_report_cards").upsert(
+      cards.map((card) => ({
+        school_id: SCHOOL_ID, student_id: card.student_id, exam_id: examId,
+        exam: { name, term, year }, card, published_at: new Date().toISOString()
+      })),
+      { onConflict: "student_id,exam_id" }
+    );
+    notify(error ? error.message : `${cards.length} report cards published.`);
+  }
+
+  async function withdrawClass() {
+    if (!selectedExam || !window.confirm("Hide this class's report cards for this exam from students?")) return;
+    const { error } = await supabase.from("published_report_cards").delete()
+      .eq("exam_id", examId).in("student_id", classStudents.map((s) => s.id));
+    notify(error ? error.message : "Report cards withdrawn.");
   }
 
 
@@ -547,6 +576,14 @@ export default function ReportCards() {
                         className="border border-blue-600 text-blue-700 rounded-lg px-4 py-2"
                       >
                         Print whole class
+                      </button>
+
+                      <button onClick={publishClass} className="bg-green-600 text-white rounded-lg px-4 py-2">
+                        Publish to students
+                      </button>
+
+                      <button onClick={withdrawClass} className="border rounded-lg px-4 py-2">
+                        Withdraw
                       </button>
                     </div>
 

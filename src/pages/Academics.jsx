@@ -9,6 +9,7 @@ import {
 import { supabase, SCHOOL_ID } from "../lib/supabase";
 import { useAuth } from "../auth/AuthContext";
 import ReportCards from "./ReportCards";
+import MyReportCard from "./MyReportCard";
 import MeritList from "./MeritList";
 import SubjectAnalysis from "./SubjectAnalysis";
 import ClassMarksImport from "./ClassMarksImport";
@@ -1486,6 +1487,7 @@ function Academics() {
       )}
 
       {/* REPORT CARDS */}
+      {activeTab === "reports" && isStudent && <MyReportCard />}
       {activeTab === "reports" && (isStudent
         ? <StudentResults student={data.students[0]} exams={data.exams} subjects={data.subjects} marks={data.marks} />
         : <div className="rounded-2xl border bg-white p-4 shadow-sm"><ReportCards /></div>)}
