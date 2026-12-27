@@ -50,3 +50,24 @@ ${c.subjects.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.score)} / ${esc(s.
 <p class="key">${esc(gradeKey(c.curriculum))}</p></section>`).join("");
   printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>Report cards</title><style>${CSS}</style></head><body>${pages}</body></html>`);
 }
+
+// Comments used when a teacher has not typed one.
+export function autoComments(name, lines, complete) {
+  const first = String(name).split(" ")[0];
+  if (!complete) {
+    return {
+      teacher: `${first}, some required subject marks are missing. Please see me so that your results can be completed.`,
+      principal: "Incomplete results. An overall judgement will be made once all marks are in."
+    };
+  }
+  const sorted = [...lines].sort((a, b) => b.score / b.max - a.score / a.max);
+  const average = lines.reduce((n, l) => n + (l.score / l.max) * 100, 0) / lines.length;
+  const best = sorted[0].name, weak = sorted[sorted.length - 1].name;
+  const [teacher, principal] =
+    average >= 75 ? [`Excellent work, ${first}. ${best} is outstanding; keep stretching yourself in ${weak}.`, "An excellent performance. Keep it up."]
+    : average >= 60 ? [`Good work, ${first}. You did well in ${best}; more practice in ${weak} will lift you higher.`, "A good performance. Aim even higher next term."]
+    : average >= 45 ? [`A fair effort, ${first}. Build on ${best} and set regular study time for ${weak}.`, "You can do better with steady effort."]
+    : average >= 30 ? [`${first}, you showed promise in ${best}. Let us work together on ${weak} and ask for help early.`, "More effort is needed. Make good use of your teachers’ support."]
+    : [`${first}, do not give up. Start with small daily revision, especially in ${weak}, and see me for help.`, "You need close support this term. The school and your parent or guardian should plan it together."];
+  return { teacher, principal };
+}
