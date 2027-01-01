@@ -19,7 +19,7 @@ export default function Phones() {
   const isStaff = role !== 'student'
   const [logs, setLogs] = useState([])
   const [students, setStudents] = useState([])
-  const [form, setForm] = useState({ student_id: '', phone_label: '', purpose: 'SBA project' })
+  const [form, setForm] = useState({ student_id: '', phone_label: '', purpose: 'SBA project', student_email: '' })
   const [msg, setMsg] = useState('')
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState('')
@@ -66,10 +66,19 @@ export default function Phones() {
     return !error
   }
 
+  const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' })
+  const takenToday = (id) => logs.filter((l) => l.student_id === id && day(l.given_at) === day(Date.now())).length
+  const isLatest = (log) => logs.find((l) => l.student_id === log.student_id)?.id === log.id // logs are newest first
+
+  // Fills in the email used last time for this student.
+  const pickStudent = (e) => setForm({ ...form, student_id: e.target.value, student_email: logs.find((l) => l.student_id === e.target.value && l.student_email)?.student_email || '' })
+
+  const takeAgain = (l) => run(supabase.from('phone_logs').insert({ student_id: l.student_id, phone_label: l.phone_label, purpose: l.purpose, student_email: l.student_email, school_id: SCHOOL_ID, teacher_name: teacher }), 'Phone taken again. Waiting for the student to confirm.')
+
   async function give(e) {
     e.preventDefault()
-    const ok = await run(supabase.from('phone_logs').insert({ ...form, phone_label: form.phone_label.trim().toUpperCase(), school_id: SCHOOL_ID, teacher_name: teacher }), 'Phone given. Waiting for the student to confirm.')
-    if (ok) setForm({ ...form, student_id: '', phone_label: '' })
+    const ok = await run(supabase.from('phone_logs').insert({ ...form, student_email: form.student_email.trim() || null, phone_label: form.phone_label.trim().toUpperCase(), school_id: SCHOOL_ID, teacher_name: teacher }), 'Phone given. Waiting for the student to confirm.')
+    if (ok) setForm({ ...form, student_id: '', phone_label: '', student_email: '' })
   }
 
   async function confirm(log) {
@@ -81,21 +90,21 @@ export default function Phones() {
       body: JSON.stringify({ id: log.id })
     }).then(async (r) => r.ok ? '' : (await r.json().catch(() => null))?.reason || `Server error ${r.status}`)
       .catch(() => 'No internet connection')
-    setMsg(sent ? `Receipt confirmed, but the email copy could not be sent. ${sent}` : 'Receipt confirmed. A copy has been emailed to you.')
+    setMsg(sent ? `Receipt confirmed, but the email copy could not be sent. ${sent}` : 'Receipt confirmed. A copy has been emailed.')
   }
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const status = (l) => l.returned_at ? 'Returned' : l.received_at ? 'With student' : 'Waiting for confirmation'
+  const status = (l) => l.returned_at ? 'Submitted' : l.received_at ? 'With student' : 'Waiting for confirmation'
 
   const print = () => printDocument({
     title: 'Phone register',
     css: REGISTER_CSS,
     details: [
       ['Class', classes.filter((c) => c.id === classId).map((c) => `${c.class_name} ${c.stream || ''}`.trim())[0] || 'All classes'],
-      ['Records', `${shown.length} in total, ${shown.filter((l) => !l.returned_at).length} not yet returned`],
+      ['Records', `${shown.length} in total, ${shown.filter((l) => !l.returned_at).length} not yet submitted`],
     ],
-    head: ['#', 'Student', 'Adm. no.', 'Class', 'Phone', 'Given', 'Confirmed', 'Returned', 'Student sign'],
-    rows: shown.map((l, i) => [i + 1, who(l.student_id).full_name, who(l.student_id).admission_number, classOf(l.student_id), l.phone_label, when(l.given_at), when(l.received_at) || 'Not confirmed', when(l.returned_at) || 'Not returned', '']),
+    head: ['#', 'Student', 'Adm. no.', 'Class', 'Phone', 'Given', 'Confirmed', 'Submitted', 'Student sign'],
+    rows: shown.map((l, i) => [i + 1, who(l.student_id).full_name, who(l.student_id).admission_number, classOf(l.student_id), l.phone_label, when(l.given_at), when(l.received_at) || 'Not confirmed', when(l.returned_at) || 'Not submitted', '']),
     signers: [`Teacher in charge: ${teacher}`, 'Principal'],
   })
 
@@ -103,14 +112,15 @@ export default function Phones() {
     <div className="hub">
       <header>
         <h1>Phone register</h1>
-        <p>{isStaff ? 'Record each phone you give out and when it comes back.' : 'Confirm a phone once it is in your hands.'}</p>
+        <p>{isStaff ? 'Record each phone you give out and when it is submitted.' : 'Confirm a phone once it is in your hands.'}</p>
       </header>
       {msg && <p className="hub-msg" role="status">{msg}</p>}
       {isStaff && (
         <form onSubmit={give} className="hub-card">
           <h2>Give a phone</h2>
-          <label>Class<select value={classId} onChange={(e) => { setClassId(e.target.value); setForm({ ...form, student_id: '' }) }}><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.class_name} {c.stream || ''}</option>)}</select></label>
-          <label>Student<select required value={form.student_id} onChange={set('student_id')}><option value="">Choose a student</option>{students.filter((s) => inClass(s.id)).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.admission_number})</option>)}</select></label>
+          <label>Class<select value={classId} onChange={(e) => { setClassId(e.target.value); setForm({ ...form, student_id: '', student_email: '' }) }}><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.class_name} {c.stream || ''}</option>)}</select></label>
+          <label>Student<select required value={form.student_id} onChange={pickStudent}><option value="">Choose a student</option>{students.filter((s) => inClass(s.id)).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.admission_number})</option>)}</select></label>
+          <label>Email for the copy<input type="email" value={form.student_email} onChange={set('student_email')} placeholder="Leave blank to use the login email" /></label>
           <label>Phone number or tag<input required value={form.phone_label} onChange={set('phone_label')} placeholder="e.g. PHONE 04" /></label>
           <label>Purpose<input value={form.purpose} onChange={set('purpose')} /></label>
           <label>Teacher in charge<select value={teacher} onChange={(e) => setChosen(e.target.value)}>{teacherNames.map((n) => <option key={n}>{n}</option>)}</select></label>
@@ -126,10 +136,12 @@ export default function Phones() {
           <small>
             Given {when(l.given_at)}{l.purpose && ` for ${l.purpose}`}
             {l.received_at && `. Confirmed ${when(l.received_at)}`}
-            {l.returned_at && `. Returned ${when(l.returned_at)}`}
+            {l.returned_at && `. Submitted ${when(l.returned_at)}`}
           </small>
+          {isLatest(l) && takenToday(l.student_id) > 0 && <p>Taken {takenToday(l.student_id)} {takenToday(l.student_id) === 1 ? 'time' : 'times'} today</p>}
+          {isStaff && l.returned_at && isLatest(l) && <button type="button" className="primary" disabled={busy} onClick={() => takeAgain(l)}>Phone taken again</button>}
           {!l.returned_at && (isStaff
-            ? <button type="button" disabled={busy} onClick={() => run(supabase.from('phone_logs').update({ returned_at: new Date().toISOString() }).eq('id', l.id), 'Phone marked returned.')}>Phone returned</button>
+            ? <button type="button" disabled={busy} onClick={() => run(supabase.from('phone_logs').update({ returned_at: new Date().toISOString() }).eq('id', l.id), 'Phone submitted.')}>Phone submitted</button>
             : !l.received_at && <button type="button" className="primary" disabled={busy} onClick={() => confirm(l)}>I have received it</button>)}
         </article>
       ))}
