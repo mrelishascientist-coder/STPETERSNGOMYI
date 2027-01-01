@@ -35,9 +35,9 @@ function qrSvg(text) {
 export const longDate = v => new Date(v || Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 // details: [[label, value]]; head and rows: the main table; signers: names under the signature lines; qr: web address to encode; letter: paragraphs, **bold** allowed, for a letter instead of a table
-export function printDocument({ office = "Office of the Principal", title, ref, details = [], head, rows, note = "", signers, qr, letter }) {
+export function printDocument({ office = "Office of the Principal", title, ref, details = [], head, rows, note = "", signers, qr, letter, css = "" }) {
   const tr = (cells, tag) => `<tr>${cells.map(c => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
-  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body${letter ? ' class="letter"' : ""}>
+  printHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}${css}</style></head><body${letter ? ' class="letter"' : ""}>
 <header><h1>${esc(SCHOOL_NAME)}</h1><div>${esc(office)}</div></header>
 <h2>${esc(title)}</h2>
 <div class="meta"><span>${ref ? `Ref: ${esc(ref)}` : ""}</span><span>Date: ${longDate()}</span></div>
