@@ -15,7 +15,7 @@ thead th:first-child{width:24px}thead th:last-child{width:90px}`
 const when = (t) => t ? new Date(t).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' }) : ''
 
 export default function Phones() {
-  const { role, student } = useAuth()
+  const { role, student, profile } = useAuth()
   const isStaff = role !== 'student'
   const [logs, setLogs] = useState([])
   const [students, setStudents] = useState([])
@@ -24,6 +24,10 @@ export default function Phones() {
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState('')
   const [busy, setBusy] = useState(false)
+  const [teachers, setTeachers] = useState([])
+  const [chosen, setChosen] = useState('')
+  const teacher = chosen || profile?.full_name || ''
+  const teacherNames = [...new Set([profile?.full_name, ...teachers].filter(Boolean))]
 
   async function load() {
     let q = supabase.from('phone_logs').select('*').eq('school_id', SCHOOL_ID).order('given_at', { ascending: false })
@@ -39,6 +43,8 @@ export default function Phones() {
       .then(({ data }) => setStudents(data || []))
     if (isStaff) supabase.from('classes').select('id, class_name, stream').eq('school_id', SCHOOL_ID).order('class_name')
       .then(({ data }) => setClasses(data || []))
+    if (isStaff) supabase.from('academic_teachers').select('full_name').eq('school_id', SCHOOL_ID).order('full_name')
+      .then(({ data }) => setTeachers((data || []).map((t) => t.full_name)))
     return () => clearInterval(timer)
   }, [isStaff, student?.id])
 
@@ -62,8 +68,19 @@ export default function Phones() {
 
   async function give(e) {
     e.preventDefault()
-    const ok = await run(supabase.from('phone_logs').insert({ ...form, phone_label: form.phone_label.trim().toUpperCase(), school_id: SCHOOL_ID }), 'Phone given. Waiting for the student to confirm.')
+    const ok = await run(supabase.from('phone_logs').insert({ ...form, phone_label: form.phone_label.trim().toUpperCase(), school_id: SCHOOL_ID, teacher_name: teacher }), 'Phone given. Waiting for the student to confirm.')
     if (ok) setForm({ ...form, student_id: '', phone_label: '' })
+  }
+
+  async function confirm(log) {
+    if (!await run(supabase.rpc('confirm_phone_received', { log_id: log.id }), 'Receipt confirmed.')) return
+    const { data } = await supabase.auth.getSession()
+    const sent = await fetch('/api/phones/receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify({ id: log.id })
+    }).then((r) => r.ok).catch(() => false)
+    setMsg(sent ? 'Receipt confirmed. A copy has been emailed to you.' : 'Receipt confirmed, but the email copy could not be sent.')
   }
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -78,7 +95,7 @@ export default function Phones() {
     ],
     head: ['#', 'Student', 'Adm. no.', 'Class', 'Phone', 'Given', 'Confirmed', 'Returned', 'Student sign'],
     rows: shown.map((l, i) => [i + 1, who(l.student_id).full_name, who(l.student_id).admission_number, classOf(l.student_id), l.phone_label, when(l.given_at), when(l.received_at) || 'Not confirmed', when(l.returned_at) || 'Not returned', '']),
-    signers: ['Teacher in charge', 'Principal'],
+    signers: [`Teacher in charge: ${teacher}`, 'Principal'],
   })
 
   return (
@@ -95,6 +112,7 @@ export default function Phones() {
           <label>Student<select required value={form.student_id} onChange={set('student_id')}><option value="">Choose a student</option>{students.filter((s) => inClass(s.id)).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.admission_number})</option>)}</select></label>
           <label>Phone number or tag<input required value={form.phone_label} onChange={set('phone_label')} placeholder="e.g. PHONE 04" /></label>
           <label>Purpose<input value={form.purpose} onChange={set('purpose')} /></label>
+          <label>Teacher in charge<select value={teacher} onChange={(e) => setChosen(e.target.value)}>{teacherNames.map((n) => <option key={n}>{n}</option>)}</select></label>
           <button className="wide primary" disabled={busy}>Phone given</button>
         </form>
       )}
@@ -111,7 +129,7 @@ export default function Phones() {
           </small>
           {!l.returned_at && (isStaff
             ? <button type="button" disabled={busy} onClick={() => run(supabase.from('phone_logs').update({ returned_at: new Date().toISOString() }).eq('id', l.id), 'Phone marked returned.')}>Phone returned</button>
-            : !l.received_at && <button type="button" className="primary" disabled={busy} onClick={() => run(supabase.rpc('confirm_phone_received', { log_id: l.id }), 'Receipt confirmed.')}>I have received it</button>)}
+            : !l.received_at && <button type="button" className="primary" disabled={busy} onClick={() => confirm(l)}>I have received it</button>)}
         </article>
       ))}
     </div>
