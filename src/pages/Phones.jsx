@@ -4,6 +4,14 @@ import { useAuth } from '../auth/AuthContext'
 import { printDocument } from '../lib/document'
 import './Assignments.css'
 
+// Extra styling for the phone register only.
+const REGISTER_CSS = `@page{size:A4 landscape;margin:12mm}
+body{font-family:Arial,Helvetica,sans-serif;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table{margin:10px 0}th,td{border-color:#b8c4d6;padding:7px 8px;vertical-align:middle}
+thead th{background:#123a6b;color:#fff;border-color:#123a6b}
+tbody tr:nth-child(even) td{background:#f1f5fa}
+thead th:first-child{width:24px}thead th:last-child{width:90px}`
+
 const when = (t) => t ? new Date(t).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' }) : ''
 
 export default function Phones() {
@@ -13,6 +21,8 @@ export default function Phones() {
   const [students, setStudents] = useState([])
   const [form, setForm] = useState({ student_id: '', phone_label: '', purpose: 'SBA project' })
   const [msg, setMsg] = useState('')
+  const [classes, setClasses] = useState([])
+  const [classId, setClassId] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function load() {
@@ -25,12 +35,21 @@ export default function Phones() {
   useEffect(() => {
     load()
     const timer = setInterval(load, 15000) // picks up confirmations without reloading
-    if (isStaff) supabase.from('students').select('id, full_name, admission_number').eq('school_id', SCHOOL_ID).order('full_name')
+    if (isStaff) supabase.from('students').select('id, full_name, admission_number, class_id').eq('school_id', SCHOOL_ID).order('full_name')
       .then(({ data }) => setStudents(data || []))
+    if (isStaff) supabase.from('classes').select('id, class_name, stream').eq('school_id', SCHOOL_ID).order('class_name')
+      .then(({ data }) => setClasses(data || []))
     return () => clearInterval(timer)
   }, [isStaff, student?.id])
 
   const who = (id) => (isStaff ? students.find((s) => s.id === id) : student) || {}
+
+  const classOf = (id) => {
+    const c = classes.find((x) => x.id === who(id).class_id)
+    return c ? `${c.class_name} ${c.stream || ''}`.trim() : ''
+  }
+  const inClass = (id) => !classId || who(id).class_id === classId
+  const shown = logs.filter((l) => inClass(l.student_id))
 
   async function run(request, done) {
     setBusy(true); setMsg('')
@@ -52,8 +71,13 @@ export default function Phones() {
 
   const print = () => printDocument({
     title: 'Phone register',
-    head: ['Student', 'Adm. no.', 'Phone', 'Given', 'Confirmed', 'Returned'],
-    rows: logs.map((l) => [who(l.student_id).full_name, who(l.student_id).admission_number, l.phone_label, when(l.given_at), when(l.received_at), when(l.returned_at)]),
+    css: REGISTER_CSS,
+    details: [
+      ['Class', classes.filter((c) => c.id === classId).map((c) => `${c.class_name} ${c.stream || ''}`.trim())[0] || 'All classes'],
+      ['Records', `${shown.length} in total, ${shown.filter((l) => !l.returned_at).length} not yet returned`],
+    ],
+    head: ['#', 'Student', 'Adm. no.', 'Class', 'Phone', 'Given', 'Confirmed', 'Returned', 'Student sign'],
+    rows: shown.map((l, i) => [i + 1, who(l.student_id).full_name, who(l.student_id).admission_number, classOf(l.student_id), l.phone_label, when(l.given_at), when(l.received_at) || 'Not confirmed', when(l.returned_at) || 'Not returned', '']),
     signers: ['Teacher in charge', 'Principal'],
   })
 
@@ -67,18 +91,19 @@ export default function Phones() {
       {isStaff && (
         <form onSubmit={give} className="hub-card">
           <h2>Give a phone</h2>
-          <label>Student<select required value={form.student_id} onChange={set('student_id')}><option value="">Choose a student</option>{students.map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.admission_number})</option>)}</select></label>
+          <label>Class<select value={classId} onChange={(e) => { setClassId(e.target.value); setForm({ ...form, student_id: '' }) }}><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.class_name} {c.stream || ''}</option>)}</select></label>
+          <label>Student<select required value={form.student_id} onChange={set('student_id')}><option value="">Choose a student</option>{students.filter((s) => inClass(s.id)).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.admission_number})</option>)}</select></label>
           <label>Phone number or tag<input required value={form.phone_label} onChange={set('phone_label')} placeholder="e.g. PHONE 04" /></label>
           <label>Purpose<input value={form.purpose} onChange={set('purpose')} /></label>
           <button className="wide primary" disabled={busy}>Phone given</button>
         </form>
       )}
-      {isStaff && <nav><button type="button" disabled={!logs.length} onClick={print}>Print register</button></nav>}
-      {!logs.length && <p className="hub-card">No phone records yet.</p>}
-      {logs.map((l) => (
+      {isStaff && <nav><button type="button" disabled={!shown.length} onClick={print}>Print register</button></nav>}
+      {!shown.length && <p className="hub-card">No phone records yet.</p>}
+      {shown.map((l) => (
         <article key={l.id} className="hub-card">
           <h3>{l.phone_label}: {status(l)}</h3>
-          {isStaff && <p>{who(l.student_id).full_name} ({who(l.student_id).admission_number})</p>}
+          {isStaff && <p>{who(l.student_id).full_name} ({who(l.student_id).admission_number}) {classOf(l.student_id)}</p>}
           <small>
             Given {when(l.given_at)}{l.purpose && ` for ${l.purpose}`}
             {l.received_at && `. Confirmed ${when(l.received_at)}`}
