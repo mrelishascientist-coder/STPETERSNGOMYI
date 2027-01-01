@@ -79,8 +79,9 @@ export default function Phones() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
       body: JSON.stringify({ id: log.id })
-    }).then((r) => r.ok).catch(() => false)
-    setMsg(sent ? 'Receipt confirmed. A copy has been emailed to you.' : 'Receipt confirmed, but the email copy could not be sent.')
+    }).then(async (r) => r.ok ? '' : (await r.json().catch(() => null))?.reason || `Server error ${r.status}`)
+      .catch(() => 'No internet connection')
+    setMsg(sent ? `Receipt confirmed, but the email copy could not be sent. ${sent}` : 'Receipt confirmed. A copy has been emailed to you.')
   }
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
