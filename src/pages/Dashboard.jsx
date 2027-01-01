@@ -34,6 +34,7 @@ import Sba from "./Sba";
 import SubjectChoice from "./SubjectChoice";
 import Promotion from "./Promotion";
 import Library from "./Library";
+import Phones from "./Phones";
 import Attendance from "./Attendance";
 import Boarding from "./Boarding";
 import BoardingRequirements from "./BoardingRequirements";
@@ -68,6 +69,7 @@ const STAFF_SECTIONS = [
   { name: "CATs", icon: ClipboardList, roles: ["admin", "teacher"], view: Cats },
   { name: "Talent Profile", icon: BookOpen, roles: ["admin", "teacher"], view: Talent },
   { name: "Library", icon: BookOpen, roles: ["admin", "teacher"], view: Library },
+  { name: "Phone Register", icon: ClipboardList, always: true, view: Phones },
   { name: "SBA Scores", icon: ClipboardList, roles: ["admin", "teacher"], view: Sba },
   { name: "Subject Choice", icon: ClipboardList, roles: ["admin", "teacher"], view: SubjectChoice },
   { name: "Class Promotion", icon: GraduationCap, roles: ["admin"], view: Promotion },
@@ -108,6 +110,7 @@ const STUDENT_SECTIONS = [
   { name: "CATs", icon: ClipboardList, always: true, view: Cats },
   { name: "Talent Profile", icon: BookOpen, always: true, view: Talent },
   { name: "Library", icon: BookOpen, always: true, view: Library },
+  { name: "My Phone", icon: ClipboardList, always: true, view: Phones },
   { name: "My Fees", icon: Receipt, always: true, view: StudentFees },
   { name: "My Finances", icon: Wallet, always: true, view: Finance },
   ANNOUNCEMENTS
